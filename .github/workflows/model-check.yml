@@ -1,0 +1,40 @@
+name: Real model check
+# Manual. Proves the engine works against a REAL model with YOUR key.
+# Add the key as a repository secret named MODEL_API_KEY (Settings > Secrets and variables > Actions).
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: "Provider kind: openAI | anthropic | gemini | openRouter | openAICompatible"
+        required: true
+        default: openAI
+      model:
+        description: "Model id exactly as the provider names it"
+        required: true
+      base_url:
+        description: "Only for openAICompatible (e.g. https://host/v1)"
+        required: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Start the real engine
+        run: |
+          dotnet publish core/src/Shift.Core.Host -c Release -o core/out/ci
+          mkdir -p "$RUNNER_TEMP/shift-data"
+          SHIFT_DATA_DIR="$RUNNER_TEMP/shift-data" nohup dotnet core/out/ci/shift-core.dll > engine.log 2>&1 &
+          curl -fsS --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:47821/v1/health
+      - name: Ask the real model
+        env:
+          KIND: ${{ inputs.kind }}
+          MODEL: ${{ inputs.model }}
+          BASE_URL: ${{ inputs.base_url }}
+          API_KEY: ${{ secrets.MODEL_API_KEY }}
+        run: node e2e/real-model-check.mjs
