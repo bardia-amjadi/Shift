@@ -1,0 +1,65 @@
+import { useCallback, useEffect, useState } from "react";
+import type { CoreClient, SearchSettings } from "../core/client";
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export function WebSearchSettings({ client }: { client: CoreClient }) {
+  const [settings, setSettings] = useState<SearchSettings | null>(null);
+  const [backend, setBackend] = useState<"none" | "brave" | "searxng">("none");
+  const [searxng, setSearxng] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const s = await client.searchSettings();
+      setSettings(s); setBackend(s.backend); setSearxng(s.searxngUrl ?? "");
+    } catch (e) { setError(message(e)); }
+  }, [client]);
+  useEffect(() => { void load(); }, [load]);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      const s = await client.setSearchSettings({ backend, searxngUrl: backend === "searxng" ? searxng.trim() : undefined, apiKey: apiKey.trim() || undefined });
+      setSettings(s); setApiKey(""); setEditing(false); setError(null);
+    } catch (err) { setError(message(err)); }
+  }
+
+  const show = editing || (settings !== null && !settings.configured);
+  return (
+    <section className="card">
+      <h2>Web search</h2>
+      <p className="muted small">When a question needs current information, Shift searches the web and reads the pages itself. Choose where searches go. Shift does not scrape search engines.</p>
+      {error && <div className="banner error" role="alert">{error}</div>}
+      {settings?.configured && !editing && (
+        <div className="row">
+          <span className="badge online">{settings.backend === "brave" ? "Brave Search" : "SearXNG"}</span>
+          <span className="muted small">{settings.backend === "searxng" ? settings.searxngUrl : "API key saved"}</span>
+          <span className="grow" />
+          <button onClick={() => setEditing(true)}>Change</button>
+        </div>
+      )}
+      {show && (
+        <form className="form" onSubmit={save}>
+          <label>Search service
+            <select value={backend} onChange={(e) => setBackend(e.target.value as typeof backend)} aria-label="Search backend">
+              <option value="none">Not set up (no web search)</option>
+              <option value="brave">Brave Search API (needs a key)</option>
+              <option value="searxng">SearXNG (your own server)</option>
+            </select>
+          </label>
+          {backend === "brave" && <label>API key {settings?.hasKey && <span className="muted">(saved; leave empty to keep)</span>}
+            <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off" aria-label="Brave API key" /></label>}
+          {backend === "searxng" && <label>Server address
+            <input value={searxng} onChange={(e) => setSearxng(e.target.value)} placeholder="http://localhost:8080" aria-label="SearXNG address" /></label>}
+          <div className="row">
+            <button className="primary" type="submit">Save</button>
+            {editing && <button type="button" onClick={() => setEditing(false)}>Cancel</button>}
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}

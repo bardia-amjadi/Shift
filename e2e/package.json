@@ -1,0 +1,8 @@
+{
+  "name": "shift-e2e",
+  "private": true,
+  "type": "module",
+  "version": "0.3.0",
+  "scripts": { "screenshots": "node screenshots.mjs" },
+  "dependencies": { "playwright-core": "^1.49.0" }
+}

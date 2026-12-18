@@ -1,0 +1,90 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useEngine, useProviders } from "./core/useEngine";
+import { useModelSelection } from "./core/useModelSelection";
+import { useTheme } from "./core/theme";
+import type { ConversationSummary } from "./core/client";
+import { ConversationView } from "./views/ConversationView";
+import { SettingsView } from "./views/SettingsView";
+
+export function App() {
+  const { client, connection, version, events } = useEngine();
+  const { providers, kinds, storage, error, refresh } = useProviders(client, connection === "online");
+  const [theme, setTheme] = useTheme();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [settings, setSettings] = useState(false);
+  const [list, setList] = useState<ConversationSummary[]>([]);
+  const [listError, setListError] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const sel = useModelSelection(client, providers, kinds);
+
+  const reload = useCallback(() => {
+    if (!client) return;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      client.conversations().then((l) => { setList(l); setListError(null); }).catch((e) => setListError(e instanceof Error ? e.message : String(e)));
+    }, 200);
+  }, [client]);
+
+  useEffect(() => {
+    if (!client || connection !== "online") return;
+    reload();
+    return client.subscribe({
+      onEvent: (e) => { if (e.type === "task.created" || e.type === "task.changed" || e.type === "approval.requested") reload(); },
+    });
+  }, [client, connection, reload]);
+
+  if (client && settings) {
+    return (
+      <>
+        {error && <div className="banner error">{error}</div>}
+        <SettingsView client={client} providers={providers} kinds={kinds} storage={storage} refresh={refresh}
+          connection={connection} version={version} events={events} theme={theme} setTheme={setTheme} onClose={() => setSettings(false)} />
+      </>
+    );
+  }
+
+  const label = connection === "online" ? "Ready" : connection === "connecting" ? "Connecting…" : "Engine not running";
+
+  return (
+    <div className="app">
+      <aside className="sidebar">
+        <div className="brand">Shift</div>
+        <button className="primary new" onClick={() => setOpenId(null)}>New chat</button>
+        <nav className="convs" aria-label="Conversations">
+          {list.length === 0 && connection === "online" && <p className="muted small pad">Your conversations appear here.</p>}
+          {list.map((c) => (
+            <div key={c.id} className={c.id === openId ? "conv-item active" : "conv-item"}>
+              <button className="grow ellipsis" onClick={() => setOpenId(c.id)} title={c.title}>
+                {(c.status === "running" || c.status === "waitingApproval") && <i className={c.status === "waitingApproval" ? "dot warn" : "pulse"} aria-label={c.status === "waitingApproval" ? "Needs approval" : "Working"} />}
+                {c.title}
+              </button>
+              <button className="x" aria-label={`Delete ${c.title}`} title="Delete conversation" onClick={async () => {
+                if (!window.confirm(`Delete “${c.title}”? Files it created are kept.`)) return;
+                try { await client?.deleteConversation(c.id); if (openId === c.id) setOpenId(null); reload(); } catch { /* shown on next refresh */ }
+              }}>×</button>
+            </div>
+          ))}
+        </nav>
+        <div className="side-foot">
+          <span className={`status ${connection}`} role="status"><i aria-hidden /> {label}</span>
+          <button className="icon" aria-label="Settings" title="Settings" onClick={() => setSettings(true)}>⚙</button>
+        </div>
+      </aside>
+
+      <main className="main">
+        {listError && <div className="banner error">{listError}</div>}
+        {connection !== "online" || !client ? (
+          <section className="card empty">
+            <h2>{connection === "connecting" ? "Connecting to the engine…" : "The engine is not running"}</h2>
+            <p className="muted">
+              {connection === "connecting" ? "This should only take a moment." : "Restart Shift. If it keeps happening, open Settings → Engine for details."}
+            </p>
+          </section>
+        ) : (
+          <ConversationView client={client} conversationId={openId} sel={sel}
+            onCreated={(id) => { setOpenId(id); reload(); }} openSettings={() => setSettings(true)} />
+        )}
+      </main>
+    </div>
+  );
+}

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <AssemblyName>shift-core</AssemblyName>
+    <RootNamespace>Shift.Core.Host</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Shift.Core\Shift.Core.csproj" />
+  </ItemGroup>
+</Project>
