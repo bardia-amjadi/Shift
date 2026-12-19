@@ -13,7 +13,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-22.04]
+        include:
+          - os: windows-latest
+            bundles: nsis          # the Windows setup .exe
+          - os: ubuntu-22.04
+            bundles: deb,rpm,appimage
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -47,7 +51,22 @@ jobs:
           NO_STRIP: "true"
         with:
           projectPath: app
+          args: --bundles ${{ matrix.bundles }}
           tagName: ${{ github.ref_name }}
           releaseName: "Shift ${{ github.ref_name }}"
           releaseDraft: true
           prerelease: true
+
+      # Fail loudly if the Windows setup program was not produced, and keep a copy on the workflow run as well as on the release.
+      - name: Check the Windows installer exists
+        if: startsWith(matrix.os, 'windows')
+        shell: bash
+        run: |
+          ls -la app/src-tauri/target/release/bundle/nsis/
+          test -n "$(ls app/src-tauri/target/release/bundle/nsis/*-setup.exe)"
+      - uses: actions/upload-artifact@v4
+        if: startsWith(matrix.os, 'windows')
+        with:
+          name: Shift-Windows-Setup
+          path: app/src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
