@@ -57,10 +57,11 @@ export function VoiceSettingsView({ client, providers }: { client: CoreClient; p
       const chunks: Blob[] = [];
       rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
       const done = new Promise<void>((r) => { rec.onstop = () => r(); });
-      rec.start();
+      rec.start(500); // hand over audio every half second so a stalled recorder cannot leave the recording empty
       setNote({ kind: "ok", text: "Recording for 4 seconds… say a sentence." });
       await new Promise((r) => setTimeout(r, 4000));
       rec.stop(); await done;
+      if (chunks.length === 0) throw new Error("The microphone gave no audio. Check that the right microphone is selected and allowed.");
       setNote({ kind: "ok", text: "Transcribing…" });
       const text = await client.transcribe(new Blob(chunks, { type: rec.mimeType || "audio/webm" }), { providerId: st.providerId, model: st.sttModel, language: st.lang });
       setNote({ kind: "ok", text: text ? `Heard: “${text}”` : "The provider returned no text. Try speaking closer to the microphone." });

@@ -158,7 +158,11 @@ try {
   await page.getByRole("button", { name: "Test speaking" }).click();
   await page.getByText(/Speaking works: received/).waitFor({ timeout: 20000 });
   await page.getByRole("button", { name: "Test listening" }).click();
-  await page.getByText(/Heard: “Hello, what can you do\?”/).waitFor({ timeout: 30000 });
+  // Wait for whatever the page says when listening ends, so a failure shows its real reason instead of just a timeout.
+  const listened = page.getByText(/Heard: “|Speech-to-text failed|The provider returned no text|The microphone gave no audio/).first();
+  await listened.waitFor({ timeout: 30000 });
+  const heard = await listened.textContent();
+  if (!/Heard: “Hello, what can you do\?”/.test(heard ?? "")) throw new Error(`Test listening did not hear the scripted phrase. The page said: ${heard}`);
   await shot("19-settings-voice-provider");
   await page.getByRole("radio", { name: /This computer/ }).check();
 
