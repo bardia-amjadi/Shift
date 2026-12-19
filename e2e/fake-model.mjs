@@ -1,6 +1,7 @@
 // A tiny OpenAI-compatible server with SCRIPTED replies. It exists only so the screenshot/e2e run is
 // deterministic and needs no API key. It is a test fixture, not part of Shift.
 import { VISUAL_FINAL } from "./visual-reply.mjs";
+import { DECK_FINAL } from "./deck-reply.mjs";
 import http from "node:http";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -71,6 +72,7 @@ function scenario(body) {
   const first = body.messages.find((m) => m.role === "user")?.content ?? "";
   if (first.includes("hello.py")) return { script: AGENT_SCRIPT, final: FINAL };
   if (first.startsWith("Research")) return { script: RESEARCH_SCRIPT, final: RESEARCH_FINAL };
+  if (first.startsWith("Make a presentation")) return { script: [], final: DECK_FINAL };
   if (first.startsWith("Show me")) return { script: [], final: VISUAL_FINAL };
   if (first.includes("Attached and saved")) return { script: LIBRARY_SCRIPT, final: LIBRARY_FINAL };
   return { script: [], final: CHAT_REPLY };

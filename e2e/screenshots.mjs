@@ -193,6 +193,103 @@ try {
   await page.locator(".voicebar.listening").waitFor({ timeout: 30000 });
   await page.getByRole("button", { name: "End voice" }).click();
 
+  // 12. Milestone 6: build, serve, screenshot, commit; the terminal drawer, git chip and GitHub settings.
+  await newChat();
+  await send("Build a landing page for a tide-table app, serve it and show me how it looks.");
+  await page.locator(".msg.assistant img").waitFor({ timeout: 60000 });
+  await page.locator(".chip.git").waitFor();
+  await page.locator(".msg.assistant img").scrollIntoViewIfNeeded();
+  await shot("20-page-screenshot");
+  await page.getByRole("button", { name: "Terminal", exact: true }).click();
+  await page.getByText("Serving HTTP on 0.0.0.0 port 3000").waitFor();
+  await page.getByLabel("Command", { exact: true }).fill("npm test");
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await page.getByText("Tests: 41 passed (41)").waitFor();
+  await shot("21-terminal");
+  await page.getByRole("button", { name: "Close terminal" }).click();
+  await openSettings("GitHub");
+  await page.getByLabel("Personal access token").fill("ghp_demoTokenNotRealDemoTokenNotReal");
+  await shot("22-settings-github");
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await page.getByText("Connected", { exact: true }).waitFor();
+  await shot("23-settings-github-connected");
+  await closeSettings();
+
+  // 13. Milestone 7: a presentation in the chat, Present mode, export, asking about a slide, and the live view.
+  await newChat();
+  await send("Make a presentation about how approvals work.");
+  await page.locator(".deck .slide").waitFor({ timeout: 60000 });
+  await page.locator(".deck").scrollIntoViewIfNeeded();
+  await shot("24-deck");
+  await page.getByRole("tab", { name: /Go to slide 3/ }).click();
+  await page.locator(".deck .chart-svg").waitFor();
+  await shot("25-deck-chart");
+  await page.getByRole("tab", { name: /Go to slide 4/ }).click();
+  await page.locator(".deck .diagram svg").waitFor({ timeout: 30000 });
+  await page.getByRole("button", { name: "Present", exact: true }).click();
+  await page.locator(".deck.presenting").waitFor();
+  await shot("26-deck-present");
+  await page.keyboard.press("Escape");
+  await page.locator(".deck:not(.presenting)").waitFor();
+  await page.getByRole("button", { name: "Save as HTML" }).click();
+  await page.getByText(/Saved to/).waitFor();
+  await shot("27-deck-saved");
+  await page.getByRole("button", { name: "Ask about this slide" }).click();
+  const asked = await page.getByLabel("Message").inputValue();
+  if (!asked.startsWith("About Slide 4 (The approval flow): ")) throw new Error("Ask did not prefill the composer: " + asked);
+
+  await newChat();
+  await send("Walk me through building a small API, step by step.");
+  await page.getByRole("button", { name: "Live view" }).click();
+  await page.locator(".liveview .live-plan").waitFor();
+  await shot("28-live-view");
+
+  // 14. Milestone 8: Docker sandbox settings, project check in the live view, and a file delivered as a download card.
+  await openSettings("Sandbox");
+  await page.getByText("Docker 27.0.1").waitFor();
+  await page.getByLabel("Run commands in the Docker sandbox").click();
+  await page.waitForFunction(() => [...document.querySelectorAll("label.check")].some((l) => l.textContent.includes("Run commands in the Docker sandbox") && l.querySelector("input").checked));
+  await shot("29-settings-sandbox");
+  await closeSettings();
+
+  await newChat();
+  await send("Create a React to-do app, check it, and give me the project as a zip.");
+  await page.locator(".filecard").waitFor({ timeout: 60000 });
+  await page.getByText("47 KB", { exact: false }).waitFor();
+  await page.locator(".filecard").scrollIntoViewIfNeeded();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download", exact: true }).click()]);
+  if (download.suggestedFilename() !== "todo-app-20261219-013000.zip") throw new Error("unexpected download name " + download.suggestedFilename());
+  await page.getByRole("button", { name: "Download again" }).waitFor();
+  await shot("30-file-delivered");
+  await page.getByRole("button", { name: "Live view" }).click();
+  await page.getByRole("button", { name: "Check now" }).click();
+  await page.getByText("All 4 checks passed", { exact: false }).waitFor().catch(() => undefined);
+  await page.locator(".live-steps").waitFor();
+  await shot("31-project-check");
+
+  // 15. Milestone 9: a model team (planner, reviewer) for complex tasks.
+  await openSettings("Models");
+  await page.getByLabel("Type").selectOption({ label: "Ollama (local)" });
+  await page.getByLabel("Name").fill("Local Ollama");
+  await page.getByRole("button", { name: "Add provider" }).click();
+  await page.getByText("Local Ollama").first().waitFor();
+  await page.getByRole("button", { name: "Model team", exact: true }).click();
+  await page.getByLabel("Use my model team").click();
+  await page.getByLabel("Planner provider").selectOption({ label: "Local Ollama" });
+  await page.getByLabel("Planner model").selectOption("llama3.1:70b");
+  await page.getByLabel("Reviewer provider").selectOption({ label: "Local Ollama" });
+  await page.getByLabel("Reviewer model").selectOption("qwen2.5-coder:32b");
+  await page.getByRole("button", { name: "Save team" }).click();
+  await page.getByText("Saved.").waitFor();
+  await shot("32-settings-model-team");
+  await closeSettings();
+
+  await newChat();
+  await send("Build a notes service with validation and tests.");
+  await page.locator(".team-card.reviewer.approved").waitFor({ timeout: 60000 });
+  await page.locator(".team-card.planner").scrollIntoViewIfNeeded();
+  await shot("33-model-team-in-chat");
+
   console.log("All screenshots saved to", OUT);
 } catch (err) {
   console.error("Screenshot run failed:", err);

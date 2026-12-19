@@ -140,3 +140,44 @@ The app shows one chat. A conversation is an `assistant`-kind task (all tools: f
 - `POST /v1/audio/transcriptions?providerId=&model=&language=` — raw audio body (`Content-Type: audio/webm`, `audio/ogg`, `audio/wav`, `audio/mp4`, `audio/mpeg`), max 25 MB → `{ "text": "…" }`. Forwarded as multipart to the provider's `/audio/transcriptions`.
 - `POST /v1/audio/speech` `{ providerId, model, voice, input }` (input ≤ 4000 characters) → audio bytes (`audio/mpeg` from OpenAI). Forwarded to the provider's `/audio/speech`.
 - Supported provider kinds: `openAI` and `openAICompatible`. Others answer `invalid` ("cannot be used for speech"). The key never leaves the engine; provider errors are mapped (`auth`, `rate_limited`, …) with the key redacted.
+
+## Terminal, Git and GitHub (Milestone 6)
+
+Processes run in the project folder with a scrubbed environment (no `SHIFT_*` or secret-looking variables). They are started without a TTY: output is captured (last 200 000 characters kept), input is sent a line at a time, full-screen programs do not work. At most 6 run at once per project.
+
+| Method and path | Purpose |
+| --- | --- |
+| `POST /projects/{id}/processes` `{command}` | Start a command as the user (no approval step; the user typed it). Returns `ProcessInfo`. |
+| `GET /projects/{id}/processes` | List processes (user and assistant started). |
+| `GET /processes/{pid}/output?since=N` | `{info, output:{text,next,truncated}}`; pass `next` as `since` to read on. |
+| `POST /processes/{pid}/input` `{text}` | Write one line to stdin. |
+| `DELETE /processes/{pid}` | Stop the process tree. |
+| `GET /projects/{id}/git` | `{available,isRepo,branch,upstream,ahead,behind,changed[],truncated}`. |
+| `GET /integrations/github` | `{connected, login}`. Verifies the saved token with GitHub. |
+| `PUT /integrations/github/token` `{token}` | Save a personal access token (write-only; never returned). |
+| `DELETE /integrations/github/token` | Forget the token. |
+
+Agent tools added: `start_process`, `process_output`, `stop_process`, `list_processes`, `screenshot_page`, `git_commit`, `git_push`, `github_create_repo`, `github_create_pull_request`. Everything except reading output, listing and localhost screenshots asks for approval. Screenshots are saved to `.shift/screenshots/` in the project and shown through `GET /tasks/{id}/image`.
+
+## Presentations (Milestone 7)
+
+| Method and path | Purpose |
+| --- | --- |
+| `POST /tasks/{id}/exports?name=&format=html\|pdf` | Body: the HTML text (≤ 8 MB). Saves it, or a PDF printed from it, to `<project>/exports/<name>-<timestamp>.<ext>`. Returns `{path, format, bytes}`. |
+
+Errors: `invalid` (400; for example a PDF request whose HTML contains scripts, frames or links), `too_large` (413), `unavailable` (no Edge/Chrome/Chromium for PDF, or the browser failed or timed out).
+
+The assistant writes decks as a fenced `deck` block of JSON (see `AssistantPrompt`): up to 40 slides; each slide has a title and optionally subtitle, bullets (≤ 12), text, notes, and at most one of chart, diagram (Mermaid), image (project-relative path), code or table.
+
+## Sandbox, project check and file delivery (Milestone 8)
+
+- `GET /v1/integrations/sandbox` → `{settings:{enabled,network,image}, dockerAvailable, version, error, defaultImage}`; `PUT /v1/integrations/sandbox` body `{enabled?, network?, image?}`.
+- `POST /v1/projects/{id}/check` runs the project check and returns the report; `GET /v1/projects/{id}/check` → `{report, canCheck}`. Event `check.completed`.
+- `GET /v1/tasks/{id}/file/info?path=` → `{path,name,size}`; `GET /v1/tasks/{id}/file?path=` downloads (confined to the project; see ADR 53).
+- New agent tools: `check_project`, `bundle_project`, `deliver_file`; `start_process` accepts `ports`.
+
+## Model team (Milestone 9)
+
+- `GET /v1/models/team` → `{enabled, planner, reviewer, fallback, when}` where each role is `null` or `{providerId, model}` and `when` is `"complex"` or `"always"`.
+- `PUT /v1/models/team` with the same shape. Providers must exist, be enabled and have a key (or be local). Errors use the usual `invalid` code.
+- Tasks gain steps with `kind: "team"`: `tool` is `planner`, `reviewer` or `fallback`; `result` is the provider and model label; for the reviewer `status` is `approved` or `issues`.

@@ -13,6 +13,10 @@ public sealed class ToolContext(Workspace workspace, Action<IReadOnlyList<PlanIt
     public Knowledge.WebSearchService? Search { get; init; }
     public string ProjectId { get; init; } = "";
     public UrlTrust Trust { get; init; } = new();
+    public Dev.ProcessHost? Processes { get; init; }
+    public Dev.SandboxService? Sandbox { get; init; }
+    public Dev.ProjectChecker? Checker { get; init; }
+    public Dev.GitHubService? GitHub { get; init; }
     public Workspace Workspace { get; } = workspace;
     public void SetPlan(IReadOnlyList<PlanItem> items) => setPlan(items);
     public DateTimeOffset Now => clock.GetUtcNow();
@@ -34,6 +38,9 @@ public static class DefaultTools
         new ListDirectoryTool(), new ReadFileTool(), new WriteFileTool(), new EditFileTool(),
         new DeletePathTool(), new SearchFilesTool(), new RunCommandTool(), new UpdatePlanTool(),
         new SearchKnowledgeTool(), new WebSearchTool(), new WebFetchTool(), new AddToKnowledgeTool(), new RememberTool(), new RecallTool(),
+        new StartProcessTool(), new ProcessOutputTool(), new StopProcessTool(), new ListProcessesTool(), new ScreenshotPageTool(),
+        new CheckProjectTool(), new BundleProjectTool(), new DeliverFileTool(),
+        new GitCommitTool(), new GitPushTool(), new GitHubCreateRepoTool(), new GitHubCreatePullRequestTool(),
     ];
 
     /// <summary>Research tasks cannot run commands, delete or edit files; they may write a report file.</summary>
@@ -284,21 +291,11 @@ public sealed class RunCommandTool() : ToolBase("run_command",
         var command = Req(args, "command");
         var timeout = TimeSpan.FromSeconds(Math.Clamp(OptInt(args, "timeout_seconds") ?? 120, 1, 900));
 
-        var psi = new ProcessStartInfo
-        {
-            FileName = OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh",
-            WorkingDirectory = ctx.Workspace.Root,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            RedirectStandardInput = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            StandardOutputEncoding = Utf8,
-            StandardErrorEncoding = Utf8,
-        };
-        if (OperatingSystem.IsWindows()) psi.Arguments = "/d /s /c \"" + command + "\"";
-        else { psi.ArgumentList.Add("-c"); psi.ArgumentList.Add(command); }
-        ScrubEnvironment(psi);
+        Dev.SandboxService.Launch launch;
+        try { launch = ctx.Sandbox is not null ? ctx.Sandbox.Shell(ctx.Workspace.Root, command) : Dev.SandboxService.HostShell(ctx.Workspace.Root, command); }
+        catch (AgentException ex) { return new ToolResult(ex.Message, true); }
+        var psi = launch.Psi;
+        if (launch.Container is not null) timeout = timeout < TimeSpan.FromSeconds(300) ? TimeSpan.FromSeconds(300) : timeout; // the first run may pull the image
 
         var output = new StringBuilder();
         var gate = new object();
@@ -330,11 +327,12 @@ public sealed class RunCommandTool() : ToolBase("run_command",
         catch (OperationCanceledException)
         {
             try { proc.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            ctx.Sandbox?.Kill(launch.Container);
             if (ct.IsCancellationRequested) throw;
             return new ToolResult($"Timed out after {(int)timeout.TotalSeconds}s and was stopped.\n{Format(output)}", true);
         }
 
-        return new ToolResult($"exit code {proc.ExitCode}\n{Format(output)}", proc.ExitCode != 0);
+        return new ToolResult($"exit code {proc.ExitCode}{(launch.Container is not null ? $" ({launch.Description})" : "")}\n{Format(output)}", proc.ExitCode != 0);
     }
 
     private static string Format(StringBuilder sb)
@@ -346,15 +344,6 @@ public sealed class RunCommandTool() : ToolBase("run_command",
         return s[..half] + "\n… [output truncated] …\n" + s[^half..];
     }
 
-    /// <summary>Child processes must not inherit credentials, including the engine session token.</summary>
-    private static void ScrubEnvironment(ProcessStartInfo psi)
-    {
-        string[] markers = ["TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL", "API_KEY", "APIKEY", "PRIVATE_KEY"];
-        foreach (var name in psi.Environment.Keys.ToList())
-            if (name.StartsWith("SHIFT_", StringComparison.OrdinalIgnoreCase) ||
-                markers.Any(m => name.Contains(m, StringComparison.OrdinalIgnoreCase)))
-                psi.Environment.Remove(name);
-    }
 }
 
 public sealed class UpdatePlanTool() : ToolBase("update_plan",
