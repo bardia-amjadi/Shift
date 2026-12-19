@@ -19,7 +19,7 @@ function ChartError({ message, code }: { message: string; code: string }) {
   );
 }
 
-function ChartView({ spec }: { spec: ChartSpec }) {
+export function ChartView({ spec }: { spec: ChartSpec }) {
   const [off, setOff] = useState<Set<number>>(new Set());
   const [hover, setHover] = useState<string | null>(null);
   const toggle = (i: number) => setOff((o) => { const n = new Set(o); if (n.has(i)) n.delete(i); else if (n.size < spec.series.length - 1) n.add(i); return n; });

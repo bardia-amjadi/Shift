@@ -54,4 +54,12 @@ MIT
 
 **Milestone 5 (rich output and voice):** charts, diagrams, sandboxed interactive pages and workspace images appear in the chat; a microphone button starts a spoken conversation. The terminal, build/run and Git milestone moves to Milestone 6.
 
+**Milestone 7 (presentations):** when you ask for slides or a briefing, Shift shows a deck in the chat (charts, diagrams, tables, code, project screenshots). Present full screen, narrate it aloud, ask about the current slide, and save it as HTML or PDF into the project's `exports` folder. A Live view shows the plan, files, results and problems of work in progress.
+
+**Milestone 8 (sandbox, checks, delivery):** optional Docker sandbox for commands and installs (Settings → Sandbox), a project check the assistant must run before editing an existing project, and file delivery: ask for a project and get a zip in the chat. Real Docker behavior is not yet verified on a real machine.
+
+**Milestone 9 (model team):** for big tasks Shift can use several of your models: a planner suggests an approach first, a reviewer checks the finished work and sends real problems back, and a backup model takes over if your main provider fails. You choose the models in Settings → Model team; advisors only read and write text. Not yet tried with real models.
+
+**Milestone 6 (build, run, publish):** a Terminal panel and background processes, a git chip, page screenshots through your installed browser, and approval-gated commit, push, repository and pull-request tools (Settings → GitHub). The terminal is not a full PTY.
+
 **Milestone 5.1:** speech through your model provider (works on Linux), chosen in Settings → Voice, with built-in test buttons.

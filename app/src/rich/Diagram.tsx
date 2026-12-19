@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 let counter = 0;
 const isDark = () => {
@@ -6,12 +6,19 @@ const isDark = () => {
   return t ? t === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
 };
 
+/** Renders Mermaid source to a sanitized SVG string (securityLevel strict). Shared by the chat diagram and presentation export. */
+export async function renderMermaid(code: string, dark: boolean): Promise<string> {
+  const mermaid = (await import("mermaid")).default;
+  mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "neutral", fontFamily: "inherit" });
+  const out = await mermaid.render(`shift-mmd-x${++counter}-${Math.random().toString(36).slice(2, 7)}`, code);
+  return out.svg;
+}
+
 /** Mermaid is loaded only when a diagram appears. securityLevel "strict" makes Mermaid sanitize labels and refuse scripts/links. */
 export function Diagram({ code, closed }: { code: string; closed: boolean }) {
   const [svg, setSvg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dark, setDark] = useState(isDark);
-  const id = useRef(`shift-mmd-${++counter}`);
 
   useEffect(() => {
     const update = () => setDark(isDark());
@@ -27,10 +34,8 @@ export function Diagram({ code, closed }: { code: string; closed: boolean }) {
     let cancelled = false;
     (async () => {
       try {
-        const mermaid = (await import("mermaid")).default;
-        mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "neutral", fontFamily: "inherit" });
-        const out = await mermaid.render(`${id.current}-${Math.random().toString(36).slice(2, 7)}`, code);
-        if (!cancelled) { setSvg(out.svg); setError(null); }
+        const out = await renderMermaid(code, dark);
+        if (!cancelled) { setSvg(out); setError(null); }
       } catch (e) {
         if (!cancelled) { setError(e instanceof Error ? e.message.split("\n")[0] : "Invalid diagram."); setSvg(null); }
       }

@@ -112,6 +112,22 @@ export interface MemoryNote {
   origin: "user" | "agent"; status: "stated" | "cited" | "unverified";
   citations: { sourceId?: string | null; title: string; uri: string }[]; createdAt: string;
 }
+export interface ProcessInfo {
+  id: string; projectId: string; command: string; source: string; status: string;
+  exitCode?: number | null; startedAt: string; endedAt?: string | null;
+}
+export interface ProcessOutput { text: string; next: number; truncated: boolean }
+export interface GitChange { path: string; status: string }
+export interface GitStatus {
+  available: boolean; isRepo: boolean; branch?: string | null; upstream?: string | null;
+  ahead: number; behind: number; changed: GitChange[]; truncated: boolean;
+}
+export interface GitHubStatus { connected: boolean; login?: string | null }
+export interface SandboxSettings { enabled: boolean; network: boolean; image?: string | null }
+export interface SandboxStatus { dockerAvailable: boolean; dockerVersion?: string | null; problem?: string | null; settings: SandboxSettings; defaultImage: string }
+export interface CheckStep { name: string; command: string; status: "passed" | "failed" | "skipped"; exitCode?: number | null; durationMs: number; output: string }
+export interface CheckReport { projectType: string; sandboxed: boolean; where: string; passed?: boolean | null; summary: string; startedAt: string; steps: CheckStep[] }
+export interface DeliveredFile { path: string; name: string; bytes: number; files?: number | null }
 export interface ConversationSummary { id: string; title: string; status: TaskStatus; updatedAt: string; createdAt: string }
 export interface SearchSettings { backend: "none" | "brave" | "searxng"; searxngUrl?: string | null; hasKey: boolean; configured: boolean }
 
@@ -128,11 +144,20 @@ export interface Project {
   createdAt: string;
 }
 
+export interface TeamMember { providerId: string; model: string }
+export interface TeamSettings {
+  enabled: boolean;
+  planner: TeamMember | null;
+  reviewer: TeamMember | null;
+  fallback: TeamMember | null;
+  when: "complex" | "always";
+}
+
 export type TaskStatus = "running" | "paused" | "waitingApproval" | "completed" | "failed" | "cancelled" | "interrupted";
 
 export interface TaskStep {
   id: number;
-  kind: "user" | "assistant" | "tool" | "system";
+  kind: "user" | "assistant" | "tool" | "system" | "team";
   text: string;
   tool?: string | null;
   status: string;
@@ -361,6 +386,50 @@ export class CoreClient {
     if (!res.ok) throw await toError(res, "/tasks/image");
     return URL.createObjectURL(await res.blob());
   }
+
+  // ---- sandbox, project check, files ----
+  teamSettings(): Promise<TeamSettings> { return this.json("GET", "/models/team"); }
+  setTeamSettings(t: TeamSettings): Promise<TeamSettings> { return this.json("PUT", "/models/team", t); }
+  sandboxStatus(): Promise<SandboxStatus> { return this.json("GET", "/integrations/sandbox"); }
+  setSandbox(p: { enabled?: boolean; network?: boolean; image?: string; clearImage?: boolean }): Promise<SandboxStatus> { return this.json("PUT", "/integrations/sandbox", p); }
+  runCheck(projectId: string): Promise<CheckReport> { return this.json("POST", `/projects/${encodeURIComponent(projectId)}/check`); }
+  latestCheck(projectId: string): Promise<{ report: CheckReport | null; canCheck: boolean }> { return this.json("GET", `/projects/${encodeURIComponent(projectId)}/check`); }
+  fileInfo(taskId: string, path: string): Promise<DeliveredFile> {
+    return this.json("GET", `/tasks/${encodeURIComponent(taskId)}/file/info?path=${encodeURIComponent(path)}`);
+  }
+  /** Fetches a file the assistant handed over (authenticated) as a blob the caller can save. */
+  async downloadFile(taskId: string, path: string): Promise<Blob> {
+    const p = `/tasks/${encodeURIComponent(taskId)}/file?path=${encodeURIComponent(path)}`;
+    const res = await fetch(`${this.baseUrl}/v1${p}`, { headers: this.headers(false) });
+    if (!res.ok) throw await toError(res, p);
+    return res.blob();
+  }
+
+  // ---- presentations ----
+  /** Saves a self-contained HTML document, or a PDF printed from it, into the conversation's project (exports folder). */
+  async exportDocument(taskId: string, name: string, format: "html" | "pdf", html: string): Promise<{ path: string; format: string; bytes: number }> {
+    const path = `/tasks/${encodeURIComponent(taskId)}/exports?name=${encodeURIComponent(name)}&format=${format}`;
+    const res = await fetch(`${this.baseUrl}/v1${path}`, { method: "POST", headers: { ...this.headers(false), "Content-Type": "text/html; charset=utf-8" }, body: html });
+    if (!res.ok) throw await toError(res, path);
+    return (await res.json()) as { path: string; format: string; bytes: number };
+  }
+
+  // ---- terminal, git, GitHub ----
+  async processes(projectId: string): Promise<ProcessInfo[]> {
+    return (await this.json<{ processes: ProcessInfo[] }>("GET", `/projects/${encodeURIComponent(projectId)}/processes`)).processes;
+  }
+  startProcess(projectId: string, command: string): Promise<ProcessInfo> {
+    return this.json("POST", `/projects/${encodeURIComponent(projectId)}/processes`, { command });
+  }
+  processOutput(id: string, since = 0): Promise<{ info: ProcessInfo; output: ProcessOutput }> {
+    return this.json("GET", `/processes/${encodeURIComponent(id)}/output?since=${since}`);
+  }
+  async sendProcessInput(id: string, text: string): Promise<void> { await this.request("POST", `/processes/${encodeURIComponent(id)}/input`, { text }); }
+  stopProcess(id: string): Promise<ProcessInfo> { return this.json("DELETE", `/processes/${encodeURIComponent(id)}`); }
+  gitStatus(projectId: string): Promise<GitStatus> { return this.json("GET", `/projects/${encodeURIComponent(projectId)}/git`); }
+  githubStatus(): Promise<GitHubStatus> { return this.json("GET", "/integrations/github"); }
+  setGithubToken(token: string): Promise<GitHubStatus> { return this.json("PUT", "/integrations/github/token", { token }); }
+  async clearGithubToken(): Promise<void> { await this.request("DELETE", "/integrations/github/token"); }
 
   // ---- knowledge, memory, research ----
   collections(): Promise<{ collections: CollectionView[] }> { return this.json("GET", "/knowledge/collections"); }

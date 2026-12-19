@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ApprovalDecision, CoreClient, TaskStatus, TaskStep, TaskView } from "../core/client";
+import type { ApprovalDecision, CoreClient, GitStatus, TaskStatus, TaskStep, TaskView } from "../core/client";
 import type { ModelSelection } from "../core/useModelSelection";
 import { ModelPicker } from "../components";
 import { Rich } from "../rich/Rich";
+import { LiveView } from "./LiveView";
+import { Terminal } from "./Terminal";
 import { useVoice } from "../voice/useVoice";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -14,6 +16,10 @@ const ACTIVITY: Record<string, string> = {
   add_to_knowledge: "Saved to your library", remember: "Remembered something", recall: "Checked its notes",
   write_file: "Wrote a file", edit_file: "Edited a file", read_file: "Read a file", list_directory: "Looked at the files",
   search_files: "Searched the files", run_command: "Ran a command", delete_path: "Deleted something",
+  start_process: "Started a process", process_output: "Checked a process", stop_process: "Stopped a process", list_processes: "Looked at running processes",
+  screenshot_page: "Took a screenshot", git_commit: "Committed changes", git_push: "Pushed to the remote",
+  check_project: "Checked the project", bundle_project: "Bundled the project into a zip", deliver_file: "Prepared a file for you",
+  github_create_repo: "Created a GitHub repository", github_create_pull_request: "Opened a pull request",
 };
 
 interface Props {
@@ -114,6 +120,21 @@ export function ConversationView({ client, conversationId, sel, onCreated, openS
   const decide = (d: ApprovalDecision) => approval && task && act(() => client.decideApproval(task.id, approval.id, d));
   const title = task ? task.goal.split("\n").find((l) => l.trim() && !l.startsWith("[Attached"))?.trim() ?? task.goal : "";
 
+  const [terminal, setTerminal] = useState(false);
+  const [live, setLive] = useState(false);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const ask = useCallback((t: string) => { setText(t); setTimeout(() => { const el = composerRef.current; if (el) { el.focus(); el.setSelectionRange(t.length, t.length); } }, 0); }, []);
+  const [git, setGit] = useState<GitStatus | null>(null);
+  const projectId = task?.projectId;
+  const stepCount = task?.steps.length ?? 0;
+  useEffect(() => {
+    setGit(null);
+    if (!projectId) return;
+    let live = true;
+    client.gitStatus(projectId).then((g) => { if (live) setGit(g); }, () => undefined);
+    return () => { live = false; };
+  }, [client, projectId, stepCount, task?.status]);
+
   const blocks = task ? groupSteps(task.steps) : [];
   const lastActivity = [...blocks].reverse().find((b) => b.type === "activity");
 
@@ -127,9 +148,19 @@ export function ConversationView({ client, conversationId, sel, onCreated, openS
       {conversationId && (
         <header className="conv-head">
           <strong className="grow ellipsis" title={title}>{title || "Conversation"}</strong>
+          {git?.isRepo && (
+            <span className="chip git" title={git.upstream ? `Tracking ${git.upstream}` : "No upstream branch"}>
+              ⎇ {git.branch ?? "detached"}{git.changed.length > 0 ? ` · ${git.changed.length} change${git.changed.length === 1 ? "" : "s"}` : ""}
+              {git.ahead > 0 ? ` · ↑${git.ahead}` : ""}
+            </span>
+          )}
+          {task && <button className={live ? "icon on" : "icon"} title="Live view" aria-label="Live view" aria-pressed={live} onClick={() => setLive((v) => !v)}>◉</button>}
+          {projectId && <button className={terminal ? "icon on" : "icon"} title="Terminal" aria-label="Terminal" aria-pressed={terminal} onClick={() => setTerminal((t) => !t)}>&gt;_</button>}
           {task && <span className="muted small">{task.model}</span>}
         </header>
       )}
+      {live && task && <LiveView task={task} client={client} onClose={() => setLive(false)} />}
+      {terminal && projectId && <Terminal client={client} projectId={projectId} onClose={() => setTerminal(false)} />}
 
       <div className="thread">
         {!conversationId ? (
@@ -163,7 +194,8 @@ export function ConversationView({ client, conversationId, sel, onCreated, openS
                   </div></div>
                 );
               }
-              if (b.type === "assistant") return <div key={i} className="msg assistant">{b.step.text ? <Rich text={b.step.text} client={client} taskId={task.id} /> : (active ? "…" : "")}</div>;
+              if (b.type === "assistant") return <div key={i} className="msg assistant">{b.step.text ? <Rich text={b.step.text} client={client} taskId={task.id} onAsk={ask} /> : (active ? "…" : "")}</div>;
+              if (b.type === "team") return <TeamCard key={i} step={b.step} />;
               if (b.type === "note") return <div key={i} className="msg note">{b.step.text}</div>;
               if (b.type !== "activity") return null;
               return <Activity key={i} steps={b.steps} live={active && b === lastActivity && i === blocks.length - 1} plan={b === lastActivity ? task.plan : []} />;
@@ -226,6 +258,7 @@ export function ConversationView({ client, conversationId, sel, onCreated, openS
         )}
         {voice.error && <div className="banner error" role="alert">{voice.error}</div>}
         <textarea
+          ref={composerRef}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); addFiles(e.clipboardData.files); } }}
@@ -255,8 +288,21 @@ export function ConversationView({ client, conversationId, sel, onCreated, openS
 }
 
 type Block =
-  | { type: "user" | "assistant" | "note"; step: TaskStep }
+  | { type: "user" | "assistant" | "note" | "team"; step: TaskStep }
   | { type: "activity"; steps: TaskStep[] };
+
+const TEAM_TITLE: Record<string, string> = { planner: "Planner", reviewer: "Reviewer", fallback: "Backup model" };
+
+function TeamCard({ step }: { step: TaskStep }) {
+  const role = step.tool ?? "";
+  const verdict = role === "reviewer" ? (step.status === "approved" ? "no problems found" : "found problems") : role === "planner" ? "suggested an approach" : "took over";
+  return (
+    <details className={`team-card ${role} ${step.status}`} open={step.status === "issues" || undefined}>
+      <summary><i aria-hidden>{role === "reviewer" ? (step.status === "approved" ? "✓" : "!") : role === "planner" ? "◇" : "↪"}</i> <b>{TEAM_TITLE[role] ?? "Model team"}</b> <span className="muted small">{step.result} · {verdict}</span></summary>
+      <div className="team-text">{step.text}</div>
+    </details>
+  );
+}
 
 function groupSteps(steps: TaskStep[]): Block[] {
   const out: Block[] = [];
@@ -267,7 +313,8 @@ function groupSteps(steps: TaskStep[]): Block[] {
     } else if (s.kind === "user" || s.kind === "assistant") {
       if (s.kind === "assistant" && !s.text.trim() && s !== steps[steps.length - 1]) continue;
       out.push({ type: s.kind, step: s });
-    } else out.push({ type: "note", step: s });
+    } else if (s.kind === "team") out.push({ type: "team", step: s });
+    else out.push({ type: "note", step: s });
   }
   return out;
 }

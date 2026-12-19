@@ -6,14 +6,20 @@ import type { EngineEvent, EngineVersion } from "../core/client";
 import { ProvidersView } from "./ProvidersView";
 import { KnowledgeView } from "./KnowledgeView";
 import { WebSearchSettings } from "./WebSearchSettings";
+import { GitHubSettings } from "./GitHubSettings";
+import { SandboxSettings } from "./SandboxSettings";
+import { TeamSettingsView } from "./TeamSettings";
 import { EngineView } from "./EngineView";
 import type { ThemeChoice } from "../core/theme";
 
-type Section = "models" | "library" | "search" | "voice" | "appearance" | "engine";
+type Section = "models" | "team" | "library" | "search" | "github" | "sandbox" | "voice" | "appearance" | "engine";
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "models", label: "Models" },
+  { id: "team", label: "Model team" },
   { id: "library", label: "Library & memory" },
   { id: "search", label: "Web search" },
+  { id: "sandbox", label: "Sandbox" },
+  { id: "github", label: "GitHub" },
   { id: "voice", label: "Voice" },
   { id: "appearance", label: "Appearance" },
   { id: "engine", label: "Engine" },
@@ -61,6 +67,9 @@ export function SettingsView({ client, providers, kinds, storage, refresh, conne
             </div>
           </section>
         )}
+        {section === "team" && <TeamSettingsView client={client} providers={providers} />}
+        {section === "sandbox" && <SandboxSettings client={client} />}
+        {section === "github" && <GitHubSettings client={client} />}
         {section === "voice" && <VoiceSettingsView client={client} providers={providers} />}
         {section === "engine" && <EngineView connection={connection} version={version} events={events} />}
       </div>

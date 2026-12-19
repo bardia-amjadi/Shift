@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { CoreClient } from "../core/client";
 import { Chart } from "./Chart";
+import { Deck } from "./Deck";
+import { FileCard } from "./FileCard";
 import { Diagram } from "./Diagram";
 import { Interactive } from "./Interactive";
 import { Markdown } from "./Markdown";
@@ -21,7 +23,7 @@ function WorkspaceImage({ client, taskId, path, alt }: { client: CoreClient; tas
   return <a href={url} target="_blank" rel="noreferrer"><img className="shot" src={url} alt={alt} /></a>;
 }
 
-export function Rich({ text, client, taskId }: { text: string; client: CoreClient; taskId: string }) {
+export function Rich({ text, client, taskId, onAsk }: { text: string; client: CoreClient; taskId: string; onAsk?: (text: string) => void }) {
   const image = (alt: string, src: string): ReactNode =>
     /^[a-z]+:/i.test(src) || src.startsWith("//") ? <span className="muted small">[image: {alt || src}] (external images are not loaded)</span>
       : <WorkspaceImage client={client} taskId={taskId} path={src} alt={alt} />;
@@ -32,6 +34,8 @@ export function Rich({ text, client, taskId }: { text: string; client: CoreClien
         switch (seg.lang) {
           case "chart": return seg.closed ? <Chart key={i} code={seg.code} /> : <div key={i} className="viz viz-pending">Drawing the chart…</div>;
           case "mermaid": return <Diagram key={i} code={seg.code} closed={seg.closed} />;
+          case "file": return <FileCard key={i} code={seg.code} closed={seg.closed} client={client} taskId={taskId} />;
+          case "deck": return <Deck key={i} code={seg.code} closed={seg.closed} client={client} taskId={taskId} onAsk={onAsk} />;
           case "html": return <Interactive key={i} code={seg.code} closed={seg.closed} />;
           default: return <pre key={i} className="codeblock"><code>{seg.code}</code></pre>;
         }

@@ -127,3 +127,69 @@ describe("CoreClient speech", () => {
     await expect(new CoreClient("http://x", "t").speak({ providerId: "p", model: "m", voice: "v", input: "x" })).rejects.toThrow(/Authentication failed/);
   });
 });
+
+describe("terminal, git and GitHub calls", () => {
+  const ok = (body: unknown) => vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => body });
+
+  it("starts a process in a project with the command in the body", async () => {
+    const f = ok({ id: "p1" }); vi.stubGlobal("fetch", f);
+    await new CoreClient("http://127.0.0.1:1", "tok").startProcess("proj 1", "npm run dev");
+    expect(f.mock.calls[0][0]).toBe("http://127.0.0.1:1/v1/projects/proj%201/processes");
+    expect(f.mock.calls[0][1].method).toBe("POST");
+    expect(JSON.parse(f.mock.calls[0][1].body)).toEqual({ command: "npm run dev" });
+  });
+
+  it("reads output from an offset and stops with DELETE", async () => {
+    const f = ok({}); vi.stubGlobal("fetch", f);
+    const c = new CoreClient("http://127.0.0.1:1", "tok");
+    await c.processOutput("a/b", 42); await c.stopProcess("a");
+    expect(f.mock.calls[0][0]).toBe("http://127.0.0.1:1/v1/processes/a%2Fb/output?since=42");
+    expect(f.mock.calls[1][1].method).toBe("DELETE");
+  });
+
+  it("sends the GitHub token in the body only, never in the URL", async () => {
+    const f = ok({ connected: true, login: "octo" }); vi.stubGlobal("fetch", f);
+    await new CoreClient("http://127.0.0.1:1", "tok").setGithubToken("ghp_secretsecretsecretsecret");
+    expect(f.mock.calls[0][0]).toBe("http://127.0.0.1:1/v1/integrations/github/token");
+    expect(f.mock.calls[0][0]).not.toContain("ghp_");
+    expect(f.mock.calls[0][1].method).toBe("PUT");
+    expect(JSON.parse(f.mock.calls[0][1].body)).toEqual({ token: "ghp_secretsecretsecretsecret" });
+  });
+});
+
+describe("sandbox, check and file calls", () => {
+  const ok = (body: unknown) => vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => body, blob: async () => new Blob(["zip"]) });
+
+  it("changes sandbox settings with PUT and a body", async () => {
+    const f = ok({ settings: { enabled: true } }); vi.stubGlobal("fetch", f);
+    await new CoreClient("http://127.0.0.1:1", "tok").setSandbox({ enabled: true, image: "node:22" });
+    expect(f.mock.calls[0][0]).toBe("http://127.0.0.1:1/v1/integrations/sandbox");
+    expect(f.mock.calls[0][1].method).toBe("PUT");
+    expect(JSON.parse(f.mock.calls[0][1].body)).toEqual({ enabled: true, image: "node:22" });
+  });
+
+  it("runs a check on a project and asks for files by encoded path", async () => {
+    const f = ok({}); vi.stubGlobal("fetch", f);
+    const c = new CoreClient("http://127.0.0.1:1", "tok");
+    await c.runCheck("p 1"); await c.fileInfo("t1", ".shift/deliveries/a b.zip"); await c.downloadFile("t1", "a&b.zip");
+    expect(f.mock.calls[0][0]).toBe("http://127.0.0.1:1/v1/projects/p%201/check");
+    expect(f.mock.calls[0][1].method).toBe("POST");
+    expect(f.mock.calls[1][0]).toBe("http://127.0.0.1:1/v1/tasks/t1/file/info?path=.shift%2Fdeliveries%2Fa%20b.zip");
+    expect(f.mock.calls[2][0]).toBe("http://127.0.0.1:1/v1/tasks/t1/file?path=a%26b.zip");
+    expect(f.mock.calls[2][1].headers.Authorization).toBe("Bearer tok");
+  });
+});
+
+describe("model team calls", () => {
+  it("reads and saves the team", async () => {
+    const team = { enabled: true, planner: null, reviewer: { providerId: "b", model: "m" }, fallback: null, when: "complex" as const };
+    const f = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => team });
+    vi.stubGlobal("fetch", f);
+    const c = new CoreClient("http://127.0.0.1:1", "tok");
+    expect((await c.teamSettings()).reviewer?.model).toBe("m");
+    await c.setTeamSettings(team);
+    expect(f.mock.calls[0][0]).toBe("http://127.0.0.1:1/v1/models/team");
+    expect(f.mock.calls[1][1].method).toBe("PUT");
+    expect(JSON.parse(f.mock.calls[1][1].body).reviewer).toEqual({ providerId: "b", model: "m" });
+  });
+});
