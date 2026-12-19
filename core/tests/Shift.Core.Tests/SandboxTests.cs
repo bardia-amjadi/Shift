@@ -101,6 +101,8 @@ public class SandboxArgsTests
     }
 }
 
+// These tests point the process-wide SHIFT_DOCKER variable at a fake docker, so they must never run at the same time as each other.
+[Collection("fake-docker")]
 public class SandboxServiceTests : FakeDockerTest
 {
     [Fact]
@@ -176,6 +178,7 @@ public class SandboxServiceTests : FakeDockerTest
     }
 }
 
+[Collection("fake-docker")]
 public class ProjectCheckTests : FakeDockerTest
 {
     private static bool Has(string exe)
