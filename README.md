@@ -60,6 +60,8 @@ MIT
 
 **Milestone 9 (model team):** for big tasks Shift can use several of your models: a planner suggests an approach first, a reviewer checks the finished work and sends real problems back, and a backup model takes over if your main provider fails. You choose the models in Settings → Model team; advisors only read and write text. Not yet tried with real models.
 
+**Milestone 10 (installer, small local model):** a Windows setup `.exe` styled like the app (built by GitHub Actions on a version tag; it is not code-signed yet), and Settings → Local model, which downloads a small free model through Ollama. Small models check the web before answering questions about the world (Wikipedia needs no key). Not yet tried with a real download or a real build.
+
 **Milestone 6 (build, run, publish):** a Terminal panel and background processes, a git chip, page screenshots through your installed browser, and approval-gated commit, push, repository and pull-request tools (Settings → GitHub). The terminal is not a full PTY.
 
 **Milestone 5.1:** speech through your model provider (works on Linux), chosen in Settings → Voice, with built-in test buttons.

@@ -244,6 +244,8 @@ try {
   await page.locator(".liveview .live-plan").waitFor();
   await shot("28-live-view");
 
+  // Scenes 14-16 (milestones 8 and 9) need canned engine data (Docker, Ollama, a scripted React/notes task), so they run only against the preview stub.
+  if (process.env.PREVIEW_STUB === "1") {
   // 14. Milestone 8: Docker sandbox settings, project check in the live view, and a file delivered as a download card.
   await openSettings("Sandbox");
   await page.getByText("Docker 27.0.1").waitFor();
@@ -289,6 +291,20 @@ try {
   await page.locator(".team-card.reviewer.approved").waitFor({ timeout: 60000 });
   await page.locator(".team-card.planner").scrollIntoViewIfNeeded();
   await shot("33-model-team-in-chat");
+
+  // 16. A small local model: download it with progress; Shift checks the web for small models.
+  await openSettings("Local model");
+  await page.getByText("Ollama 0.5.7").waitFor();
+  await page.getByRole("button", { name: "Download", exact: true }).first().click();
+  await page.getByRole("progressbar").waitFor();
+  await page.waitForFunction(() => Number(document.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow") ?? 0) >= 35);
+  await shot("34-local-model-downloading");
+  await page.getByText("Installed", { exact: true }).waitFor({ timeout: 20000 });
+  await page.getByText("Ready. Pick it from the model list").waitFor();
+  await shot("35-local-model-ready");
+  await closeSettings();
+
+  }
 
   console.log("All screenshots saved to", OUT);
 } catch (err) {

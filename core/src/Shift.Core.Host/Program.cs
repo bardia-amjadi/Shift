@@ -56,6 +56,7 @@ builder.Services.AddSingleton<KnowledgeService>();
 builder.Services.AddSingleton<WebSearchService>();
 builder.Services.AddSingleton<Shift.Core.Dev.SandboxService>();
 builder.Services.AddSingleton<TeamService>();
+builder.Services.AddSingleton<LocalModelService>();
 builder.Services.AddSingleton(sp => new Shift.Core.Dev.ProcessHost(sp.GetRequiredService<Shift.Core.Events.IEventBus>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<Shift.Core.Dev.SandboxService>()));
 builder.Services.AddSingleton<Shift.Core.Dev.ProjectChecker>();
 builder.Services.AddSingleton(sp => new Shift.Core.Dev.GitHubService(sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<Shift.Core.Secrets.ISecretStore>()));
@@ -106,7 +107,7 @@ v1.MapGet("/health", () => Results.Ok(new
 v1.MapGet("/version", (EngineInfo info) => Results.Ok(info));
 
 v1.MapProviderApi();
-v1.MapAgentApi(); v1.MapKnowledgeApi(); v1.MapDevApi(); v1.MapTeamApi();
+v1.MapAgentApi(); v1.MapKnowledgeApi(); v1.MapDevApi(); v1.MapTeamApi(); v1.MapLocalModelApi();
 
 // Live event stream. Each message is one JSON-encoded EngineEvent.
 v1.Map("/events", async Task<IResult> (HttpContext ctx, IEventBus bus, EngineInfo info) =>

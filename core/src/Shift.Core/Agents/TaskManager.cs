@@ -48,6 +48,7 @@ public sealed class TaskManager
     private readonly string _dir;
 
     private readonly TeamService? _team;
+    private readonly LocalModelService? _local;
     private readonly KnowledgeService? _knowledge;
     private readonly WebSearchService? _search;
 
@@ -55,9 +56,10 @@ public sealed class TaskManager
         OperationLog oplog, IReadOnlyList<ITool> tools, TimeProvider clock,
         KnowledgeService? knowledge = null, WebSearchService? search = null,
         Dev.ProcessHost? processes = null, Dev.GitHubService? github = null,
-        Dev.SandboxService? sandbox = null, Dev.ProjectChecker? checker = null, TeamService? team = null)
+        Dev.SandboxService? sandbox = null, Dev.ProjectChecker? checker = null, TeamService? team = null, LocalModelService? local = null)
     {
         _team = team;
+        _local = local;
         _processes = processes; _github = github; _sandbox = sandbox; _checker = checker;
         _bus = bus; _providers = providers; _projects = projects; _oplog = oplog; _tools = tools; _clock = clock;
         _knowledge = knowledge; _search = search;
@@ -269,6 +271,7 @@ public sealed class TaskManager
                     return;
                 }
 
+                await LightSearchAsync(run, ct);
                 await TeamPlanAsync(run, ct);
                 var calls = await ModelTurnAsync(run, project, ct);
                 if (calls.Count == 0)
@@ -493,6 +496,73 @@ public sealed class TaskManager
         }
     }
 
+    /// <summary>
+    /// True when the transcript ends with a user instruction that no model has answered yet, optionally followed by notes Shift added
+    /// (advisor notes, web results). The notes are returned so each helper can tell whether it already ran.
+    /// </summary>
+    private static bool TryFreshInstruction(IReadOnlyList<ChatMessage> messages, out string instruction, out List<string> notes)
+    {
+        notes = [];
+        instruction = "";
+        for (var i = messages.Count - 1; i >= 0; i--)
+        {
+            var m = messages[i];
+            if (m.Role != ChatRole.User) return false;
+            if (m.Content.StartsWith(TeamService.AdvisorPreamble, StringComparison.Ordinal) || m.Content.StartsWith(LightweightPolicy.SearchPreamble, StringComparison.Ordinal))
+            {
+                notes.Add(m.Content);
+                continue;
+            }
+            instruction = m.Content;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>For a small working model: search the web first when the question is about the world, and hand over the results with it.</summary>
+    private async Task LightSearchAsync(TaskRun run, CancellationToken ct)
+    {
+        if (_local is null || !_local.Settings.SearchFirst || _search is null) return;
+        var task = run.Data;
+        var (providerId, model) = run.Fallback is { } fb ? (fb.ProviderId, fb.Model) : (task.ProviderId, task.Model);
+        if (!_local.IsLightweight(providerId, model)) return;
+        List<ChatMessage> messages;
+        lock (task.Sync) messages = task.Messages.ToList();
+        if (!TryFreshInstruction(messages, out var instruction, out var notes)) return;
+        if (notes.Any(n => n.StartsWith(LightweightPolicy.SearchPreamble, StringComparison.Ordinal))) return;
+        if (!LightweightPolicy.ShouldSearch(instruction)) return;
+
+        const string unset = "Web search is not set up, so this small model will answer from its own memory and may be wrong. Set it up in Settings → Web search.";
+        if (!(await _search.GetStatusAsync(ct)).Configured)
+        {
+            bool told;
+            lock (task.Sync) told = task.Steps.Any(s => s.Kind == "system" && s.Text == unset);
+            if (!told) { AddStep(task, "system", unset); Changed(task); }
+            return;
+        }
+        var query = LightweightPolicy.Query(instruction);
+        try
+        {
+            var results = await _search.SearchAsync(query, 5, ct);
+            if (results.Count == 0) { AddStep(task, "system", $"Searched the web for \"{query}\" and found nothing, so the small model answers from memory and may be wrong."); Changed(task); return; }
+            foreach (var r in results) run.Trust.Trust(r.Url);
+            var text = OperationLog.Redact(LightweightPolicy.Format(query, results));
+            lock (task.Sync)
+            {
+                task.Messages.Add(new ChatMessage(ChatRole.User, text));
+                var id = task.Steps.Count + 1;
+                task.Steps.Add(new TaskStep(id, "tool", $"Search the web for \"{query}\" (this model is small, so Shift checks the web first)", "web_search", "ok", string.Join("\n", results.Select(r => r.Title + " — " + r.Url)), _clock.GetUtcNow()));
+                task.UpdatedAt = _clock.GetUtcNow();
+            }
+        }
+        catch (Knowledge.KnowledgeException ex)
+        {
+            AddStep(task, "system", $"Could not search the web ({ex.Message}) so the small model answers from memory and may be wrong.");
+        }
+        Persist(task);
+        Changed(task);
+    }
+
     private static bool SameModel(TeamMember m, AgentTask t) => m.ProviderId == t.ProviderId && m.Model == t.Model;
 
     private TeamMember? FallbackFor(AgentTask task, ProviderException ex)
@@ -511,9 +581,8 @@ public sealed class TaskManager
         var task = run.Data;
         List<ChatMessage> messages;
         lock (task.Sync) messages = task.Messages.ToList();
-        if (messages.Count == 0 || messages[^1].Role != ChatRole.User) return; // only right after a fresh instruction
-        var instruction = messages[^1].Content;
-        if (instruction.StartsWith(TeamService.AdvisorPreamble, StringComparison.Ordinal)) return;
+        if (!TryFreshInstruction(messages, out var instruction, out var notes)) return; // only right after a fresh instruction
+        if (notes.Any(n => n.StartsWith(TeamService.AdvisorPreamble, StringComparison.Ordinal))) return; // already advised (for example after a restart)
         if (SameModel(planner, task)) return;
         if (team.When == "complex" && !TeamService.IsComplex(instruction)) return;
 
@@ -636,6 +705,7 @@ public sealed class TaskManager
         TrimContext(messages);
         var prompt = task.Kind switch { "research" => ResearchPrompt(project), "assistant" => AssistantPrompt(project), _ => SystemPrompt(project) };
         if (_knowledge?.ContextPrompt(task.ProjectId) is { } context) prompt += "\n\n" + context;
+        if (_local?.IsLightweight(task.ProviderId, task.Model) == true) prompt += "\n\n" + LightweightPolicy.Guide;
         messages.Insert(0, new ChatMessage(ChatRole.System, prompt));
         return messages;
     }

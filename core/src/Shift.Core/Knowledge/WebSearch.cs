@@ -37,14 +37,14 @@ public sealed class WebSearchService(ShiftPaths paths, ISecretStore secrets, Htt
     {
         var c = Load();
         var hasKey = await secrets.GetAsync(KeyName, ct) is not null;
-        var configured = c.Backend switch { "brave" => hasKey, "searxng" => !string.IsNullOrEmpty(c.SearxngUrl), _ => false };
+        var configured = c.Backend switch { "brave" => hasKey, "searxng" => !string.IsNullOrEmpty(c.SearxngUrl), "wikipedia" => true, _ => false };
         return new WebSearchStatus(c.Backend, c.SearxngUrl, hasKey, configured);
     }
 
     public async Task<WebSearchStatus> SetAsync(string backend, string? searxngUrl, string? apiKey, CancellationToken ct = default)
     {
         backend = backend.Trim().ToLowerInvariant();
-        if (backend is not ("none" or "brave" or "searxng")) throw new KnowledgeException("invalid", "Backend must be none, brave or searxng.");
+        if (backend is not ("none" or "brave" or "searxng" or "wikipedia")) throw new KnowledgeException("invalid", "Backend must be none, brave, searxng or wikipedia.");
 
         string? url = null;
         if (backend == "searxng")
@@ -79,6 +79,7 @@ public sealed class WebSearchService(ShiftPaths paths, ISecretStore secrets, Htt
             return c.Backend switch
             {
                 "brave" => await BraveAsync(query, count, timeout.Token),
+                "wikipedia" => await WikipediaAsync(query, count, timeout.Token),
                 "searxng" when c.SearxngUrl is not null => await SearxngAsync(c.SearxngUrl, query, count, timeout.Token),
                 _ => throw new KnowledgeException("search_unconfigured",
                     "Web search is not set up. In Research settings choose Brave Search (API key) or a SearXNG address."),
@@ -108,6 +109,32 @@ public sealed class WebSearchService(ShiftPaths paths, ISecretStore secrets, Htt
 
         using var doc = await ParseAsync(resp, ct);
         return Collect(doc.RootElement.Get("web").Get("results").Items(), "title", "url", "description", count);
+    }
+
+    /// <summary>
+    /// Wikipedia's official search API: free, no account or key. It only finds Wikipedia articles, so it suits "what is / who is" lookups
+    /// and not news or prices. Meant as a no-setup default for small local models; Brave or SearXNG cover the rest of the web.
+    /// </summary>
+    private async Task<IReadOnlyList<WebSearchResult>> WikipediaAsync(string query, int count, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get,
+            $"https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch={Uri.EscapeDataString(query)}&srlimit={count}&format=json&utf8=1");
+        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        req.Headers.UserAgent.ParseAdd("Shift/1.0 (local assistant; https://github.com/)");
+        using var resp = await http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) throw new KnowledgeException("search_failed", $"Wikipedia answered {(int)resp.StatusCode}.");
+
+        using var doc = await ParseAsync(resp, ct);
+        var list = new List<WebSearchResult>();
+        foreach (var item in doc.RootElement.Get("query").Get("search").Items())
+        {
+            var title = item.Get("title").Str();
+            if (string.IsNullOrWhiteSpace(title)) continue;
+            var url = "https://en.wikipedia.org/wiki/" + Uri.EscapeDataString(title.Replace(' ', '_')).Replace("%3A", ":");
+            list.Add(new WebSearchResult(title, url, Plain(item.Get("snippet").Str()) ?? ""));
+            if (list.Count >= count) break;
+        }
+        return list;
     }
 
     private async Task<IReadOnlyList<WebSearchResult>> SearxngAsync(string baseUrl, string query, int count, CancellationToken ct)

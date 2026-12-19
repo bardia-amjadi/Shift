@@ -181,3 +181,9 @@ The assistant writes decks as a fenced `deck` block of JSON (see `AssistantPromp
 - `GET /v1/models/team` → `{enabled, planner, reviewer, fallback, when}` where each role is `null` or `{providerId, model}` and `when` is `"complex"` or `"always"`.
 - `PUT /v1/models/team` with the same shape. Providers must exist, be enabled and have a key (or be local). Errors use the usual `invalid` code.
 - Tasks gain steps with `kind: "team"`: `tool` is `planner`, `reviewer` or `fallback`; `result` is the provider and model label; for the reviewer `status` is `approved` or `issues`.
+
+## Local models and search (Milestone 10)
+
+- `GET /v1/local-models` → `{status:{ollamaRunning, ollamaVersion, ollamaUrl, installed[], pulls[], catalog[], settings:{searchFirst, models[]}}, searchConfigured}`.
+- `POST /v1/local-models/pulls` `{model}` → 202 with a pull state; progress is read from `GET /v1/local-models`. `DELETE /v1/local-models/pulls/{model}` cancels. `PUT /v1/local-models/settings` `{searchFirst}`.
+- `PUT /v1/research/search` accepts `backend: "wikipedia"` (no key).
