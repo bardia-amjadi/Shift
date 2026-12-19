@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildDeckHtml, esc } from "./deckExport";
-import type { Deck } from "./deck";
+import type { Deck } from "./deckModel";
 
 const evil = `<script>alert(1)</script><img src=x onerror=alert(2)>`;
 const deck: Deck = { title: `Deck ${evil}`, slides: [

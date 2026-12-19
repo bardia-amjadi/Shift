@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import appCss from "../styles.css?raw";
 import { ChartView } from "./Chart";
-import type { Deck } from "./deck";
+import type { Deck } from "./deckModel";
 import { SlideView, type SlideVisuals } from "./Slide";
 
 export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");

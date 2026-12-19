@@ -4,7 +4,7 @@ import { loadVoiceSettings, voiceSupport } from "../voice/useVoice";
 import { providerSpeaker, systemSpeaker, type Speaker } from "../voice/engines";
 import { Chart } from "./Chart";
 import { Diagram, renderMermaid } from "./Diagram";
-import { narrationFor, parseDeck, slideSummary, type Deck as DeckData } from "./deck";
+import { narrationFor, parseDeck, slideSummary, type Deck as DeckData } from "./deckModel";
 import { buildDeckHtml, type ExportAssets } from "./deckExport";
 import { speakable, takeSentences } from "./parse";
 import { SlideView, type SlideVisuals } from "./Slide";

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Slide } from "./deck";
+import type { Slide } from "./deckModel";
 
 export interface SlideVisuals {
   chart(spec: NonNullable<Slide["chart"]>): ReactNode;
