@@ -124,7 +124,7 @@ export function startFakeModel(port = 47900) {
     if (req.method === "POST" && req.url?.endsWith("/audio/transcriptions")) {
       const chunks = []; for await (const c of req) chunks.push(c);
       const body = Buffer.concat(chunks).toString("latin1");
-      const ok = (req.headers["content-type"] ?? "").startsWith("multipart/form-data") && body.includes('name="file"') && body.includes('name="model"') && chunks.length > 0;
+      const ok = (req.headers["content-type"] ?? "").startsWith("multipart/form-data") && /name="?file"?[;\r\n]/.test(body) && /name="?model"?[;\r\n]/.test(body) && chunks.length > 0;
       res.writeHead(ok ? 200 : 400, { "Content-Type": "application/json" });
       return res.end(JSON.stringify(ok ? { text: "Hello, what can you do?" } : { error: { message: "expected multipart with file and model" } }));
     }
