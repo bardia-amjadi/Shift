@@ -9,12 +9,16 @@ import { WebSearchSettings } from "./WebSearchSettings";
 import { GitHubSettings } from "./GitHubSettings";
 import { SandboxSettings } from "./SandboxSettings";
 import { TeamSettingsView } from "./TeamSettings";
+import { LocalModelSettings } from "./LocalModelSettings";
 import { EngineView } from "./EngineView";
 import type { ThemeChoice } from "../core/theme";
+import type { Design } from "../core/design";
+import { DesignSettings } from "./DesignSettings";
 
-type Section = "models" | "team" | "library" | "search" | "github" | "sandbox" | "voice" | "appearance" | "engine";
+type Section = "models" | "local" | "team" | "library" | "search" | "github" | "sandbox" | "voice" | "appearance" | "engine";
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "models", label: "Models" },
+  { id: "local", label: "Local model" },
   { id: "team", label: "Model team" },
   { id: "library", label: "Library & memory" },
   { id: "search", label: "Web search" },
@@ -35,12 +39,15 @@ interface Props {
   version: EngineVersion | null;
   events: EngineEvent[];
   theme: ThemeChoice;
+  design: Design;
+  setDesign: (d: Design) => void;
+  resetDesign: () => void;
   setTheme: (t: ThemeChoice) => void;
   onClose: () => void;
   initial?: Section;
 }
 
-export function SettingsView({ client, providers, kinds, storage, refresh, connection, version, events, theme, setTheme, onClose, initial }: Props) {
+export function SettingsView({ client, providers, kinds, storage, refresh, connection, version, events, theme, setTheme, design, setDesign, resetDesign, onClose, initial }: Props) {
   const [section, setSection] = useState<Section>(initial ?? "models");
   return (
     <div className="settings" role="dialog" aria-label="Settings">
@@ -56,6 +63,7 @@ export function SettingsView({ client, providers, kinds, storage, refresh, conne
         {section === "library" && <KnowledgeView client={client} providers={providers} events={events.length} />}
         {section === "search" && <WebSearchSettings client={client} />}
         {section === "appearance" && (
+          <>
           <section className="card">
             <h2>Appearance</h2>
             <div className="seg" role="radiogroup" aria-label="Theme">
@@ -66,7 +74,10 @@ export function SettingsView({ client, providers, kinds, storage, refresh, conne
               ))}
             </div>
           </section>
+          <DesignSettings design={design} setDesign={setDesign} reset={resetDesign} />
+          </>
         )}
+        {section === "local" && <LocalModelSettings client={client} refresh={refresh} />}
         {section === "team" && <TeamSettingsView client={client} providers={providers} />}
         {section === "sandbox" && <SandboxSettings client={client} />}
         {section === "github" && <GitHubSettings client={client} />}

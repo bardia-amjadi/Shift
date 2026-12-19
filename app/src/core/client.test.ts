@@ -193,3 +193,20 @@ describe("model team calls", () => {
     expect(JSON.parse(f.mock.calls[1][1].body).reviewer).toEqual({ providerId: "b", model: "m" });
   });
 });
+
+describe("local model calls", () => {
+  it("lists, downloads and cancels by encoded model name", async () => {
+    const f = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) });
+    vi.stubGlobal("fetch", f);
+    const c = new CoreClient("http://127.0.0.1:1", "tok");
+    await c.localModels();
+    await c.pullModel("qwen2.5:1.5b");
+    await c.cancelPull("qwen2.5:1.5b");
+    await c.setLightweight({ searchFirst: false });
+    expect(f.mock.calls[0][0]).toBe("http://127.0.0.1:1/v1/local-models");
+    expect(JSON.parse(f.mock.calls[1][1].body)).toEqual({ model: "qwen2.5:1.5b" });
+    expect(f.mock.calls[2][0]).toBe("http://127.0.0.1:1/v1/local-models/pulls/qwen2.5%3A1.5b");
+    expect(f.mock.calls[2][1].method).toBe("DELETE");
+    expect(JSON.parse(f.mock.calls[3][1].body)).toEqual({ searchFirst: false });
+  });
+});

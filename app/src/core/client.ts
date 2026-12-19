@@ -129,7 +129,20 @@ export interface CheckStep { name: string; command: string; status: "passed" | "
 export interface CheckReport { projectType: string; sandboxed: boolean; where: string; passed?: boolean | null; summary: string; startedAt: string; steps: CheckStep[] }
 export interface DeliveredFile { path: string; name: string; bytes: number; files?: number | null }
 export interface ConversationSummary { id: string; title: string; status: TaskStatus; updatedAt: string; createdAt: string }
-export interface SearchSettings { backend: "none" | "brave" | "searxng"; searxngUrl?: string | null; hasKey: boolean; configured: boolean }
+export interface SearchSettings { backend: "none" | "brave" | "searxng" | "wikipedia"; searxngUrl?: string | null; hasKey: boolean; configured: boolean }
+
+export interface CatalogModel { name: string; label: string; size: string; note: string; recommended: boolean }
+export interface PullState { model: string; status: string; completed: number; total: number; done: boolean; error: string | null; startedAt: string }
+export interface LocalModelStatus {
+  ollamaRunning: boolean;
+  ollamaVersion: string | null;
+  ollamaUrl: string;
+  installed: string[];
+  pulls: PullState[];
+  catalog: CatalogModel[];
+  settings: { searchFirst: boolean; models: { providerId: string; model: string }[] };
+}
+export interface LocalModelsResponse { status: LocalModelStatus; searchConfigured: boolean }
 
 export type ChatEvent =
   | { type: "references"; mode: string; warning?: string | null; references: ChatReference[] }
@@ -388,6 +401,10 @@ export class CoreClient {
   }
 
   // ---- sandbox, project check, files ----
+  localModels(): Promise<LocalModelsResponse> { return this.json("GET", "/local-models"); }
+  pullModel(model: string): Promise<PullState> { return this.json("POST", "/local-models/pulls", { model }); }
+  async cancelPull(model: string): Promise<void> { await this.request("DELETE", `/local-models/pulls/${encodeURIComponent(model)}`); }
+  setLightweight(body: { searchFirst: boolean }): Promise<unknown> { return this.json("PUT", "/local-models/settings", body); }
   teamSettings(): Promise<TeamSettings> { return this.json("GET", "/models/team"); }
   setTeamSettings(t: TeamSettings): Promise<TeamSettings> { return this.json("PUT", "/models/team", t); }
   sandboxStatus(): Promise<SandboxStatus> { return this.json("GET", "/integrations/sandbox"); }

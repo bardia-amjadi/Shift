@@ -27,7 +27,7 @@ interface Props {
   conversationId: string | null;
   sel: ModelSelection;
   onCreated: (id: string) => void;
-  openSettings: () => void;
+  openSettings: (section?: "local") => void;
 }
 
 const SUGGESTIONS = [
@@ -170,8 +170,11 @@ export function ConversationView({ client, conversationId, sel, onCreated, openS
             {sel.usable.length === 0 ? (
               <div className="card setup">
                 <h2>One quick setup</h2>
-                <p className="muted">Connect an AI model to get started. Ollama runs on your computer and needs no key.</p>
-                <button className="primary" onClick={openSettings}>Connect a model</button>
+                <p className="muted">Connect an AI model to get started, or download a small free one that runs on your computer.</p>
+                <div className="row">
+                  <button className="primary" onClick={() => openSettings()}>Connect a model</button>
+                  <button onClick={() => openSettings("local")}>Download a small free model</button>
+                </div>
               </div>
             ) : (
               <div className="suggest">

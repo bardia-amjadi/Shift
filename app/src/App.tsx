@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useEngine, useProviders } from "./core/useEngine";
 import { useModelSelection } from "./core/useModelSelection";
 import { useTheme } from "./core/theme";
+import { useDesign } from "./core/design";
 import type { ConversationSummary } from "./core/client";
 import { ConversationView } from "./views/ConversationView";
 import { SettingsView } from "./views/SettingsView";
@@ -10,8 +11,9 @@ export function App() {
   const { client, connection, version, events } = useEngine();
   const { providers, kinds, storage, error, refresh } = useProviders(client, connection === "online");
   const [theme, setTheme] = useTheme();
+  const [design, setDesign, resetDesign] = useDesign(theme);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [settings, setSettings] = useState(false);
+  const [settings, setSettings] = useState<false | "models" | "local">(false);
   const [list, setList] = useState<ConversationSummary[]>([]);
   const [listError, setListError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>();
@@ -38,7 +40,7 @@ export function App() {
       <>
         {error && <div className="banner error">{error}</div>}
         <SettingsView client={client} providers={providers} kinds={kinds} storage={storage} refresh={refresh}
-          connection={connection} version={version} events={events} theme={theme} setTheme={setTheme} onClose={() => setSettings(false)} />
+          connection={connection} version={version} events={events} theme={theme} setTheme={setTheme} design={design} setDesign={setDesign} resetDesign={resetDesign} initial={settings} onClose={() => setSettings(false)} />
       </>
     );
   }
@@ -67,7 +69,7 @@ export function App() {
         </nav>
         <div className="side-foot">
           <span className={`status ${connection}`} role="status"><i aria-hidden /> {label}</span>
-          <button className="icon" aria-label="Settings" title="Settings" onClick={() => setSettings(true)}>⚙</button>
+          <button className="icon" aria-label="Settings" title="Settings" onClick={() => setSettings("models")}>⚙</button>
         </div>
       </aside>
 
@@ -82,7 +84,7 @@ export function App() {
           </section>
         ) : (
           <ConversationView client={client} conversationId={openId} sel={sel}
-            onCreated={(id) => { setOpenId(id); reload(); }} openSettings={() => setSettings(true)} />
+            onCreated={(id) => { setOpenId(id); reload(); }} openSettings={(section) => setSettings(section ?? "models")} />
         )}
       </main>
     </div>
