@@ -37,6 +37,7 @@ public class TeamTests : TempDirTest
                     yield return ChatChunk.Final("stop", new TokenUsage(20, 8));
                     break;
                 case "broken":
+                case "broken2":
                     throw new ProviderException("auth", "bad key");
                 default: // "worker" and "backup"
                 {
@@ -176,6 +177,28 @@ public class TeamTests : TempDirTest
         Assert.Equal("fallback", fb.Tool);
         Assert.Contains("backup", fb.Result);
         Assert.Contains(adapter.Requests, r => r.Model == "backup");
+    }
+
+    [Fact]
+    public async Task Backups_are_tried_in_order_when_the_first_one_also_fails()
+    {
+        var (tasks, project, team, adapter) = Create();
+        await team.UpdateAsync(new TeamSettings(true, null, null, new TeamMember("advisor", "broken2"), "complex", [new TeamMember("advisor", "backup")]));
+        var t = tasks.Start(project.Id, "write a.txt", "main", "broken");
+        var v = await Done(tasks, t.Id);
+        Assert.Equal(AgentTaskStatus.Completed, v.Status);
+        Assert.Equal(2, v.Steps.Count(s => s.Kind == "team" && s.Tool == "fallback"));
+        Assert.Contains(adapter.Requests, r => r.Model == "backup");
+    }
+
+    [Fact]
+    public async Task When_every_backup_fails_the_error_is_reported()
+    {
+        var (tasks, project, team, _) = Create();
+        await team.UpdateAsync(new TeamSettings(true, null, null, new TeamMember("advisor", "broken2"), "complex", [new TeamMember("advisor", "broken")]));
+        var t = tasks.Start(project.Id, "write a.txt", "main", "broken");
+        var v = await Done(tasks, t.Id);
+        Assert.Equal(AgentTaskStatus.Failed, v.Status);
     }
 
     [Fact]

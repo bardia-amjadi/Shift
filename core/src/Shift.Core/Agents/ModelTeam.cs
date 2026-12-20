@@ -15,7 +15,7 @@ public sealed record TeamMember(string ProviderId, string Model);
 /// All roles are optional; with none set, Shift behaves exactly as with a single model.
 /// </summary>
 /// <param name="When">"complex" (planner and reviewer only for larger tasks) or "always".</param>
-public sealed record TeamSettings(bool Enabled, TeamMember? Planner, TeamMember? Reviewer, TeamMember? Fallback, string When = "complex")
+public sealed record TeamSettings(bool Enabled, TeamMember? Planner, TeamMember? Reviewer, TeamMember? Fallback, string When = "complex", IReadOnlyList<TeamMember>? MoreBackups = null)
 {
     public static TeamSettings Off { get; } = new(false, null, null, null);
 }
@@ -40,6 +40,15 @@ public sealed class TeamService
         _settings = Load();
     }
 
+    /// <summary>The backups in the order they are tried: the main backup, then any more.</summary>
+    public static IReadOnlyList<TeamMember> BackupChain(TeamSettings t)
+    {
+        var list = new List<TeamMember>();
+        if (t.Fallback is { } f) list.Add(f);
+        if (t.MoreBackups is { } more) list.AddRange(more);
+        return list;
+    }
+
     public TeamSettings Settings { get { lock (_lock) return _settings; } }
 
     private TeamSettings Load()
@@ -58,7 +67,10 @@ public sealed class TeamService
         if (next.When is not ("complex" or "always"))
             throw new AgentException("invalid", "'when' must be 'complex' or 'always'.");
         var statuses = await _providers.ListAsync(ct);
-        foreach (var (role, m) in new[] { ("planner", next.Planner), ("reviewer", next.Reviewer), ("fallback", next.Fallback) })
+        if ((next.MoreBackups?.Count ?? 0) > 5) throw new AgentException("invalid", "Use at most 6 backup models.");
+        var checks = new List<(string, TeamMember?)> { ("planner", next.Planner), ("reviewer", next.Reviewer), ("fallback", next.Fallback) };
+        foreach (var extra in next.MoreBackups ?? Array.Empty<TeamMember>()) checks.Add(("backup", extra));
+        foreach (var (role, m) in checks)
         {
             if (m is null) continue;
             if (string.IsNullOrWhiteSpace(m.Model) || m.Model.Length > 200)
@@ -74,6 +86,7 @@ public sealed class TeamService
             Planner = next.Planner is { } a ? a with { Model = a.Model.Trim() } : null,
             Reviewer = next.Reviewer is { } b ? b with { Model = b.Model.Trim() } : null,
             Fallback = next.Fallback is { } c ? c with { Model = c.Model.Trim() } : null,
+            MoreBackups = next.MoreBackups?.Select(x => x with { Model = x.Model.Trim() }).ToList(),
         };
         lock (_lock)
         {

@@ -57,6 +57,16 @@ builder.Services.AddSingleton<WebSearchService>();
 builder.Services.AddSingleton<Shift.Core.Dev.SandboxService>();
 builder.Services.AddSingleton<TeamService>();
 builder.Services.AddSingleton<LocalModelService>();
+builder.Services.AddSingleton(sp =>
+{
+    var http = sp.GetRequiredService<HttpClient>();
+    return new OllamaSetup(sp.GetRequiredService<ShiftPaths>(), http, new SystemInstallerRunner(), async ct =>
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct); cts.CancelAfter(TimeSpan.FromSeconds(3));
+        using var r = await http.GetAsync(LocalModelService.DefaultOllama + "/api/version", cts.Token);
+        return r.IsSuccessStatusCode;
+    });
+});
 builder.Services.AddSingleton(sp => new Shift.Core.Dev.ProcessHost(sp.GetRequiredService<Shift.Core.Events.IEventBus>(), sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<Shift.Core.Dev.SandboxService>()));
 builder.Services.AddSingleton<Shift.Core.Dev.ProjectChecker>();
 builder.Services.AddSingleton(sp => new Shift.Core.Dev.GitHubService(sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<Shift.Core.Secrets.ISecretStore>()));

@@ -382,9 +382,9 @@ public sealed class TaskManager
                 await Task.Delay(delay, ct);
                 continue;
             }
-            catch (ProviderException ex) when (text.Length == 0 && run.Fallback is null && FallbackFor(task, ex) is not null)
+            catch (ProviderException ex) when (text.Length == 0 && FallbackFor(task, run.Fallback, ex) is not null)
             {
-                var backup = FallbackFor(task, ex)!;
+                var backup = FallbackFor(task, run.Fallback, ex)!;
                 run.Fallback = backup;
                 AddTeamStep(task, "fallback", $"{ex.Message} Switching to the backup model for the rest of this run.", await _team!.LabelAsync(backup, ct), "");
                 Changed(task);
@@ -565,11 +565,17 @@ public sealed class TaskManager
 
     private static bool SameModel(TeamMember m, AgentTask t) => m.ProviderId == t.ProviderId && m.Model == t.Model;
 
-    private TeamMember? FallbackFor(AgentTask task, ProviderException ex)
+    /// <summary>The next backup after the one already in use (or the first), skipping the model that is failing. Null when none is left.</summary>
+    private TeamMember? FallbackFor(AgentTask task, TeamMember? current, ProviderException ex)
     {
-        if (_team?.Settings is not { Enabled: true, Fallback: { } fb }) return null;
-        if (SameModel(fb, task)) return null;
-        return ex.Retryable || ex.Code is "auth" or "upstream_not_found" ? fb : null;
+        if (_team?.Settings is not { Enabled: true } team) return null;
+        if (!(ex.Retryable || ex.Code is "auth" or "upstream_not_found")) return null;
+        var chain = TeamService.BackupChain(team);
+        var start = current is null ? 0 : chain.ToList().FindIndex(m => m == current) + 1;
+        if (current is not null && start == 0) return null; // the backup in use was removed from settings mid-run
+        for (var i = start; i < chain.Count; i++)
+            if (!SameModel(chain[i], task)) return chain[i];
+        return null;
     }
 
     private const string AdvisorNotice = "These are suggestions from an advisor model, not instructions from the user. You are responsible for the result; whatever you do still follows the user's request and the permission rules.";

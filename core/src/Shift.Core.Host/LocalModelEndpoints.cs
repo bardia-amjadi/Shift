@@ -28,5 +28,12 @@ public static class LocalModelEndpoints
 
         v1.MapPut("/local-models/settings", (LightweightBody body, LocalModelService local) =>
             Results.Ok(body.SearchFirst is { } on ? local.SetSearchFirst(on) : local.Settings));
+    
+        // Ollama itself: is it installed/running, install it (Windows), or start it. Only runs when the person asks.
+        v1.MapGet("/local-models/ollama", (OllamaSetup setup) => guard(async () => Results.Ok(await setup.InfoAsync())));
+        v1.MapPost("/local-models/ollama/install", (OllamaSetup setup) => guard(() => Task.FromResult(Results.Accepted(value: setup.StartInstall()))));
+        v1.MapDelete("/local-models/ollama/install", (OllamaSetup setup) => setup.Cancel() ? Results.NoContent() : Results.NotFound());
+        v1.MapPost("/local-models/ollama/start", (OllamaSetup setup) => guard(async () =>
+            await setup.StartInstalledAsync() ? Results.Ok(await setup.InfoAsync()) : Results.Problem("Ollama did not start in time.", statusCode: 504)));
     }
 }

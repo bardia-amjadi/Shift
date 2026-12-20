@@ -33,6 +33,8 @@ public sealed class LocalModelService
     [
         new("qwen2.5:1.5b", "Light, general purpose", "about 1 GB", "Good everyday answers for its size and it can call tools. A sensible first choice.", true),
         new("qwen2.5:0.5b", "Tiny", "about 0.4 GB", "Runs almost anywhere, but it is weak: expect simple answers and mistakes.", false),
+        new("qwen3:4b", "Better, for most laptops", "about 2.5 GB", "A clear step up in answers and tool use; needs about 6 GB of free memory.", false),
+        new("qwen3:8b", "Strong, for 16 GB computers", "about 5 GB", "The best local choice here for agent work; needs about 8 GB of free memory and runs slowly without a graphics card.", false),
         new("llama3.2:3b", "Balanced", "about 2 GB", "Noticeably better than the light one; needs about 4 GB of free memory.", false),
         new("gemma2:2b", "Light, writing", "about 1.6 GB", "Pleasant for writing and summaries. No tool calling, so it cannot edit files or search by itself; Shift still checks the web for it.", false),
     ];

@@ -187,3 +187,12 @@ The assistant writes decks as a fenced `deck` block of JSON (see `AssistantPromp
 - `GET /v1/local-models` → `{status:{ollamaRunning, ollamaVersion, ollamaUrl, installed[], pulls[], catalog[], settings:{searchFirst, models[]}}, searchConfigured}`.
 - `POST /v1/local-models/pulls` `{model}` → 202 with a pull state; progress is read from `GET /v1/local-models`. `DELETE /v1/local-models/pulls/{model}` cancels. `PUT /v1/local-models/settings` `{searchFirst}`.
 - `PUT /v1/research/search` accepts `backend: "wikipedia"` (no key).
+
+## Ollama setup (Milestone 11)
+
+- `GET /v1/local-models/ollama` → `{platform, canAutoInstall, manualCommand, downloadUrl, installed, running, install:{phase, downloaded, total, error, notice}}`. `phase` is idle, downloading, verifying, installing, starting, done, failed or cancelled.
+- `POST /v1/local-models/ollama/install` → 202 (Windows only; 400 `unsupported` elsewhere, 409 if already running). `DELETE …/install` cancels. `POST /v1/local-models/ollama/start` starts an installed Ollama.
+
+## Backup chain (Milestone 12)
+
+`GET/PUT /v1/models/team` accept an optional `moreBackups: [{providerId, model}]` (at most 5) after `fallback`. Backups are tried in that order.
