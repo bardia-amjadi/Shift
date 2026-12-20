@@ -27,7 +27,8 @@ interface Props {
   conversationId: string | null;
   sel: ModelSelection;
   onCreated: (id: string) => void;
-  openSettings: (section?: "local") => void;
+  openSettings: (section?: "local" | "guides") => void;
+  openWizard: () => void;
 }
 
 const SUGGESTIONS = [
@@ -36,7 +37,7 @@ const SUGGESTIONS = [
   "What do my attached documents say about …?",
 ];
 
-export function ConversationView({ client, conversationId, sel, onCreated, openSettings }: Props) {
+export function ConversationView({ client, conversationId, sel, onCreated, openSettings, openWizard }: Props) {
   const [task, setTask] = useState<TaskView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -172,8 +173,8 @@ export function ConversationView({ client, conversationId, sel, onCreated, openS
                 <h2>One quick setup</h2>
                 <p className="muted">Connect an AI model to get started, or download a small free one that runs on your computer.</p>
                 <div className="row">
-                  <button className="primary" onClick={() => openSettings()}>Connect a model</button>
-                  <button onClick={() => openSettings("local")}>Download a small free model</button>
+                  <button className="primary" onClick={openWizard}>Set up a model</button>
+                  <button onClick={() => openSettings("guides")}>Read the guides</button>
                 </div>
               </div>
             ) : (

@@ -65,3 +65,7 @@ MIT
 **Milestone 6 (build, run, publish):** a Terminal panel and background processes, a git chip, page screenshots through your installed browser, and approval-gated commit, push, repository and pull-request tools (Settings → GitHub). The terminal is not a full PTY.
 
 **Milestone 5.1:** speech through your model provider (works on Linux), chosen in Settings → Voice, with built-in test buttons.
+
+- **Milestone 11 (v0.11.0):** React setup wizard on first launch (local path installs Ollama on Windows with consent, cloud path connects Claude/GPT/Gemini/OpenRouter/custom servers), plus guides for every local model and connection method in Settings → Setup guides.
+
+- **Milestone 12 (v0.12.0):** Company / Personal / Customize setup plans that choose models, a reviewer and an ordered chain of backups for you; Groq, Mistral, DeepSeek, xAI and Cerebras presets; qwen3 local models; one-click web search; a Guide in every Settings section.

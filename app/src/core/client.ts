@@ -142,6 +142,8 @@ export interface LocalModelStatus {
   catalog: CatalogModel[];
   settings: { searchFirst: boolean; models: { providerId: string; model: string }[] };
 }
+export interface OllamaInstallState { phase: "idle" | "downloading" | "verifying" | "installing" | "starting" | "done" | "failed" | "cancelled"; downloaded: number; total: number; error: string | null; notice: string | null }
+export interface OllamaSetupInfo { platform: "windows" | "linux" | "mac" | "other"; canAutoInstall: boolean; manualCommand: string | null; downloadUrl: string; installed: boolean; running: boolean; install: OllamaInstallState }
 export interface LocalModelsResponse { status: LocalModelStatus; searchConfigured: boolean }
 
 export type ChatEvent =
@@ -163,6 +165,7 @@ export interface TeamSettings {
   planner: TeamMember | null;
   reviewer: TeamMember | null;
   fallback: TeamMember | null;
+  moreBackups?: TeamMember[] | null;
   when: "complex" | "always";
 }
 
@@ -405,6 +408,10 @@ export class CoreClient {
   pullModel(model: string): Promise<PullState> { return this.json("POST", "/local-models/pulls", { model }); }
   async cancelPull(model: string): Promise<void> { await this.request("DELETE", `/local-models/pulls/${encodeURIComponent(model)}`); }
   setLightweight(body: { searchFirst: boolean }): Promise<unknown> { return this.json("PUT", "/local-models/settings", body); }
+  ollamaSetup(): Promise<OllamaSetupInfo> { return this.json("GET", "/local-models/ollama"); }
+  installOllama(): Promise<OllamaInstallState> { return this.json("POST", "/local-models/ollama/install", {}); }
+  async cancelOllamaInstall(): Promise<void> { await this.request("DELETE", "/local-models/ollama/install"); }
+  startOllama(): Promise<OllamaSetupInfo> { return this.json("POST", "/local-models/ollama/start", {}); }
   teamSettings(): Promise<TeamSettings> { return this.json("GET", "/models/team"); }
   setTeamSettings(t: TeamSettings): Promise<TeamSettings> { return this.json("PUT", "/models/team", t); }
   sandboxStatus(): Promise<SandboxStatus> { return this.json("GET", "/integrations/sandbox"); }

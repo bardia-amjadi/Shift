@@ -88,6 +88,14 @@ export function TeamSettingsView({ client, providers }: { client: CoreClient; pr
           {ROLES.map((r) => (
             <RoleEditor key={r.id} client={client} providers={usable} title={r.title} help={r.help} value={t[r.id]} onChange={(m) => edit({ [r.id]: m } as Partial<TeamSettings>)} />
           ))}
+          {(t.moreBackups?.length ?? 0) > 0 && (
+            <div className="team-role">
+              <h3>More backups</h3>
+              <p className="muted small">Tried in this order after the backup above, if it also fails.</p>
+              <ol className="guide-list">{t.moreBackups!.map((m, i) => <li key={i}>{providers.find((p) => p.id === m.providerId)?.displayName ?? m.providerId} · {m.model}</li>)}</ol>
+              <div className="row"><button onClick={() => edit({ moreBackups: [] })}>Remove the extra backups</button></div>
+            </div>
+          )}
           <label>Use the planner and reviewer for
             <select value={t.when} onChange={(e) => edit({ when: e.target.value as TeamSettings["when"] })}>
               <option value="complex">Bigger tasks only (recommended)</option>

@@ -10,15 +10,18 @@ import { GitHubSettings } from "./GitHubSettings";
 import { SandboxSettings } from "./SandboxSettings";
 import { TeamSettingsView } from "./TeamSettings";
 import { LocalModelSettings } from "./LocalModelSettings";
+import { SectionGuideBox } from "./SectionGuideBox";
+import { GuidesView } from "./GuidesView";
 import { EngineView } from "./EngineView";
 import type { ThemeChoice } from "../core/theme";
 import type { Design } from "../core/design";
 import { DesignSettings } from "./DesignSettings";
 
-type Section = "models" | "local" | "team" | "library" | "search" | "github" | "sandbox" | "voice" | "appearance" | "engine";
+type Section = "models" | "local" | "guides" | "team" | "library" | "search" | "github" | "sandbox" | "voice" | "appearance" | "engine";
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "models", label: "Models" },
   { id: "local", label: "Local model" },
+  { id: "guides", label: "Setup guides" },
   { id: "team", label: "Model team" },
   { id: "library", label: "Library & memory" },
   { id: "search", label: "Web search" },
@@ -45,9 +48,10 @@ interface Props {
   setTheme: (t: ThemeChoice) => void;
   onClose: () => void;
   initial?: Section;
+  openWizard: () => void;
 }
 
-export function SettingsView({ client, providers, kinds, storage, refresh, connection, version, events, theme, setTheme, design, setDesign, resetDesign, onClose, initial }: Props) {
+export function SettingsView({ client, providers, kinds, storage, refresh, connection, version, events, theme, setTheme, design, setDesign, resetDesign, onClose, initial, openWizard }: Props) {
   const [section, setSection] = useState<Section>(initial ?? "models");
   return (
     <div className="settings" role="dialog" aria-label="Settings">
@@ -59,6 +63,7 @@ export function SettingsView({ client, providers, kinds, storage, refresh, conne
         ))}
       </nav>
       <div className="settings-body">
+        <SectionGuideBox id={section} key={section} />
         {section === "models" && <ProvidersView client={client} providers={providers} kinds={kinds} storage={storage} refresh={refresh} />}
         {section === "library" && <KnowledgeView client={client} providers={providers} events={events.length} />}
         {section === "search" && <WebSearchSettings client={client} />}
@@ -78,6 +83,7 @@ export function SettingsView({ client, providers, kinds, storage, refresh, conne
           </>
         )}
         {section === "local" && <LocalModelSettings client={client} refresh={refresh} />}
+        {section === "guides" && <GuidesView openWizard={openWizard} />}
         {section === "team" && <TeamSettingsView client={client} providers={providers} />}
         {section === "sandbox" && <SandboxSettings client={client} />}
         {section === "github" && <GitHubSettings client={client} />}

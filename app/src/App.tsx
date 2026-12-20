@@ -5,6 +5,7 @@ import { useTheme } from "./core/theme";
 import { useDesign } from "./core/design";
 import type { ConversationSummary } from "./core/client";
 import { ConversationView } from "./views/ConversationView";
+import { SetupWizard } from "./views/SetupWizard";
 import { SettingsView } from "./views/SettingsView";
 
 export function App() {
@@ -13,7 +14,9 @@ export function App() {
   const [theme, setTheme] = useTheme();
   const [design, setDesign, resetDesign] = useDesign(theme);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [settings, setSettings] = useState<false | "models" | "local">(false);
+  const [settings, setSettings] = useState<false | "models" | "local" | "guides" | "team">(false);
+  const [wizard, setWizard] = useState(false);
+  const [wizardSeen, setWizardSeen] = useState(() => { try { return localStorage.getItem("shift.setup.dismissed") === "1"; } catch { return false; } });
   const [list, setList] = useState<ConversationSummary[]>([]);
   const [listError, setListError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>();
@@ -35,12 +38,22 @@ export function App() {
     });
   }, [client, connection, reload]);
 
+  const closeWizard = () => {
+    setWizard(false); setWizardSeen(true);
+    try { localStorage.setItem("shift.setup.dismissed", "1"); } catch { /* the wizard may show again next time */ }
+  };
+  // First run: no provider yet and the person has not skipped setup.
+  const firstRun = connection === "online" && providers.length === 0 && !wizardSeen && !error;
+  if (client && (wizard || firstRun)) {
+    return <SetupWizard client={client} providers={providers} refresh={refresh} onClose={closeWizard} onMainModel={(p, m) => { sel.setProviderId(p); sel.setModel(m); }} onOpenTeam={() => { closeWizard(); setSettings("team"); }} />;
+  }
+
   if (client && settings) {
     return (
       <>
         {error && <div className="banner error">{error}</div>}
         <SettingsView client={client} providers={providers} kinds={kinds} storage={storage} refresh={refresh}
-          connection={connection} version={version} events={events} theme={theme} setTheme={setTheme} design={design} setDesign={setDesign} resetDesign={resetDesign} initial={settings} onClose={() => setSettings(false)} />
+          connection={connection} version={version} events={events} theme={theme} setTheme={setTheme} design={design} setDesign={setDesign} resetDesign={resetDesign} initial={settings} openWizard={() => { setSettings(false); setWizard(true); }} onClose={() => setSettings(false)} />
       </>
     );
   }
@@ -84,7 +97,7 @@ export function App() {
           </section>
         ) : (
           <ConversationView client={client} conversationId={openId} sel={sel}
-            onCreated={(id) => { setOpenId(id); reload(); }} openSettings={(section) => setSettings(section ?? "models")} />
+            onCreated={(id) => { setOpenId(id); reload(); }} openSettings={(section) => setSettings(section ?? "models")} openWizard={() => setWizard(true)} />
         )}
       </main>
     </div>
