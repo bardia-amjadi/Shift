@@ -1,6 +1,6 @@
 [package]
 name = "shift-app"
-version = "0.12.0"
+version = "0.13.0"
 description = "Shift AI App"
 edition = "2021"
 license = "MIT"

@@ -49,6 +49,7 @@ export const SECTION_GUIDES: Record<string, SectionGuide> = {
     title: "Setting up web search",
     steps: [
       "Easiest: press Use Wikipedia. It is free, needs no key and no account, and works at once. It is good for facts, not for news or prices.",
+      "Built for AI: Tavily. Create a free account at tavily.com, copy the API key, choose Tavily here and paste it. It has a small free monthly allowance, then costs money.",
       "Better quality: Brave Search. Create an account at brave.com/search/api, add a card (it includes about $5 of credit a month, roughly 1,000 searches), create an API key, choose Brave here and paste it.",
       "Private and free if you host it: SearXNG. Run it with Docker: docker run -d -p 8080:8080 searxng/searxng. In its settings.yml, add json under search → formats, restart it, then choose SearXNG and enter http://127.0.0.1:8080.",
     ],

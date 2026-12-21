@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "resources": {
+      "ollama-bundle/OllamaSetup.exe": "ollama/OllamaSetup.exe"
+    }
+  }
+}

@@ -129,7 +129,7 @@ export interface CheckStep { name: string; command: string; status: "passed" | "
 export interface CheckReport { projectType: string; sandboxed: boolean; where: string; passed?: boolean | null; summary: string; startedAt: string; steps: CheckStep[] }
 export interface DeliveredFile { path: string; name: string; bytes: number; files?: number | null }
 export interface ConversationSummary { id: string; title: string; status: TaskStatus; updatedAt: string; createdAt: string }
-export interface SearchSettings { backend: "none" | "brave" | "searxng" | "wikipedia"; searxngUrl?: string | null; hasKey: boolean; configured: boolean }
+export interface SearchSettings { backend: "none" | "brave" | "tavily" | "searxng" | "wikipedia"; searxngUrl?: string | null; hasKey: boolean; configured: boolean }
 
 export interface CatalogModel { name: string; label: string; size: string; note: string; recommended: boolean }
 export interface PullState { model: string; status: string; completed: number; total: number; done: boolean; error: string | null; startedAt: string }
@@ -144,6 +144,7 @@ export interface LocalModelStatus {
 }
 export interface OllamaInstallState { phase: "idle" | "downloading" | "verifying" | "installing" | "starting" | "done" | "failed" | "cancelled"; downloaded: number; total: number; error: string | null; notice: string | null }
 export interface OllamaSetupInfo { platform: "windows" | "linux" | "mac" | "other"; canAutoInstall: boolean; manualCommand: string | null; downloadUrl: string; installed: boolean; running: boolean; install: OllamaInstallState }
+export interface SystemInfo { ramGb: number; cpus: number; os: string; arch: string; gpu: string | null; gpuMemoryGb: number | null; sharedMemory: boolean; tier: "light" | "mid" | "full" }
 export interface LocalModelsResponse { status: LocalModelStatus; searchConfigured: boolean }
 
 export type ChatEvent =
@@ -404,6 +405,7 @@ export class CoreClient {
   }
 
   // ---- sandbox, project check, files ----
+  systemInfo(): Promise<SystemInfo> { return this.json("GET", "/system"); }
   localModels(): Promise<LocalModelsResponse> { return this.json("GET", "/local-models"); }
   pullModel(model: string): Promise<PullState> { return this.json("POST", "/local-models/pulls", { model }); }
   async cancelPull(model: string): Promise<void> { await this.request("DELETE", `/local-models/pulls/${encodeURIComponent(model)}`); }

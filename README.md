@@ -69,3 +69,6 @@ MIT
 - **Milestone 11 (v0.11.0):** React setup wizard on first launch (local path installs Ollama on Windows with consent, cloud path connects Claude/GPT/Gemini/OpenRouter/custom servers), plus guides for every local model and connection method in Settings → Setup guides.
 
 - **Milestone 12 (v0.12.0):** Company / Personal / Customize setup plans that choose models, a reviewer and an ordered chain of backups for you; Groq, Mistral, DeepSeek, xAI and Cerebras presets; qwen3 local models; one-click web search; a Guide in every Settings section.
+
+## What is new in 0.13.0
+Four plans (Company, Personal, Offline, Custom) with a setup wizard that also runs right after install; VPN and region warnings; chess in the chat; richer markdown and code blocks; a fuller welcome screen; Tavily search; a Windows installer edition with Ollama inside (built by the `windows-with-ollama` job in the Release workflow).

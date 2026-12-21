@@ -16,6 +16,12 @@ export function App() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [settings, setSettings] = useState<false | "models" | "local" | "guides" | "team">(false);
   const [wizard, setWizard] = useState(false);
+  const [installerSetup, setInstallerSetup] = useState(false);
+  useEffect(() => {
+    (async () => {
+      try { const { invoke } = await import("@tauri-apps/api/core"); if (await invoke<boolean>("setup_mode")) { setInstallerSetup(true); setWizard(true); } } catch { /* not running inside the desktop shell */ }
+    })();
+  }, []);
   const [wizardSeen, setWizardSeen] = useState(() => { try { return localStorage.getItem("shift.setup.dismissed") === "1"; } catch { return false; } });
   const [list, setList] = useState<ConversationSummary[]>([]);
   const [listError, setListError] = useState<string | null>(null);
@@ -45,7 +51,7 @@ export function App() {
   // First run: no provider yet and the person has not skipped setup.
   const firstRun = connection === "online" && providers.length === 0 && !wizardSeen && !error;
   if (client && (wizard || firstRun)) {
-    return <SetupWizard client={client} providers={providers} refresh={refresh} onClose={closeWizard} onMainModel={(p, m) => { sel.setProviderId(p); sel.setModel(m); }} onOpenTeam={() => { closeWizard(); setSettings("team"); }} />;
+    return <SetupWizard client={client} providers={providers} refresh={refresh} onClose={closeWizard} onMainModel={(p, m) => { sel.setProviderId(p); sel.setModel(m); }} onOpenTeam={() => { closeWizard(); setSettings("team"); }} installerMode={installerSetup} />;
   }
 
   if (client && settings) {
@@ -63,7 +69,7 @@ export function App() {
   return (
     <div className="app">
       <aside className="sidebar">
-        <div className="brand">Shift</div>
+        <div className="brand"><i className="logo" aria-hidden>S</i> Shift</div>
         <button className="primary new" onClick={() => setOpenId(null)}>New chat</button>
         <nav className="convs" aria-label="Conversations">
           {list.length === 0 && connection === "online" && <p className="muted small pad">Your conversations appear here.</p>}

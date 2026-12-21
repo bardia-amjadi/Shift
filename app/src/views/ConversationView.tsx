@@ -6,9 +6,14 @@ import { Rich } from "../rich/Rich";
 import { LiveView } from "./LiveView";
 import { Terminal } from "./Terminal";
 import { useVoice } from "../voice/useVoice";
+import { wantsChess } from "../rich/chess/engine";
+import { loadPlan, planOf } from "../guides/plans";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const ACTIVE: TaskStatus[] = ["running", "paused", "waitingApproval"];
+/** Added to a "let's play chess" message so even a small model draws the board. It is hidden in the chat bubble. */
+const CHESS_HINT = "\n\n[Chess: show the playable board in a ```chess code block with one short friendly line. The board plays Shift's moves itself, so do not write moves.]";
+const CHESS_HINT_RE = /\n\n\[Chess:[\s\S]*\]$/;
 
 /** Plain-language names for what the assistant did, so the thread reads like a conversation, not a log. */
 const ACTIVITY: Record<string, string> = {
@@ -31,11 +36,23 @@ interface Props {
   openWizard: () => void;
 }
 
-const SUGGESTIONS = [
-  "Research how SQLite compares with PostgreSQL for a desktop app, with sources",
-  "Create a small Python script that prints a greeting, run it, and show me the output",
-  "What do my attached documents say about …?",
+const ICONS: Record<string, string> = {
+  research: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM21 21l-4.5-4.5",
+  code: "M8 8l-5 4 5 4M16 8l5 4-5 4M14 5l-4 14",
+  docs: "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6",
+  chart: "M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3",
+  slides: "M3 5h18v11H3zM8 21h8M12 16v5",
+  chess: "M9 20h6M8 17h8l-1-4 2-3-3-1V6l-2 1-2-1v3l-3 1 2 3z",
+};
+const CAPABILITIES = [
+  { icon: "research", title: "Research", text: "Searches the web and reads pages, then answers with sources.", prompt: "Research how SQLite compares with PostgreSQL for a desktop app, with sources" },
+  { icon: "code", title: "Build and run code", text: "Writes, runs and checks code in a safe project folder.", prompt: "Create a small Python script that prints a greeting, run it, and show me the output" },
+  { icon: "docs", title: "Your documents", text: "Reads the files you attach and answers from them.", prompt: "What do my attached documents say about …?" },
+  { icon: "chart", title: "Charts and diagrams", text: "Draws them right in the conversation.", prompt: "Draw a diagram of how a web request travels from a browser to a server and back" },
+  { icon: "slides", title: "Slides", text: "Builds a presentation you can present and export.", prompt: "Make a 5-slide presentation about how solar panels work" },
+  { icon: "chess", title: "Play chess", text: "A real board in the chat. Works offline.", prompt: "Let's play chess" },
 ];
+const Icon = ({ name }: { name: string }) => <svg viewBox="0 0 24 24" aria-hidden><path d={ICONS[name]} /></svg>;
 
 export function ConversationView({ client, conversationId, sel, onCreated, openSettings, openWizard }: Props) {
   const [task, setTask] = useState<TaskView | null>(null);
@@ -104,6 +121,7 @@ export function ConversationView({ client, conversationId, sel, onCreated, openS
         const names = files.map((f) => f.name).join(", ");
         body = `[Attached and saved to my library: ${names}]\n\n${typed || "Please read the attached file(s) and tell me what they contain."}`;
       }
+      if (wantsChess(typed)) body += CHESS_HINT;
       if (conversationId) setTask(await client.sendTaskMessage(conversationId, body));
       else onCreated((await client.startConversation({ text: body, providerId: sel.provider!.id, model: sel.model })).id);
       if (spoken === undefined) { setText(""); setFiles([]); }
@@ -136,8 +154,10 @@ export function ConversationView({ client, conversationId, sel, onCreated, openS
     return () => { live = false; };
   }, [client, projectId, stepCount, task?.status]);
 
+  const savedPlan = loadPlan()?.plan;
   const blocks = task ? groupSteps(task.steps) : [];
   const lastActivity = [...blocks].reverse().find((b) => b.type === "activity");
+  const chessFallback = chessFallbackBlocks(blocks, active);
 
   return (
     <div
@@ -166,21 +186,33 @@ export function ConversationView({ client, conversationId, sel, onCreated, openS
       <div className="thread">
         {!conversationId ? (
           <div className="welcome">
+            <i className="logo" aria-hidden>S</i>
             <h1>What can I help with?</h1>
             <p className="muted">Ask anything. Shift searches the web, reads your files, builds and runs code, and remembers what matters, all from here.</p>
             {sel.usable.length === 0 ? (
               <div className="card setup">
                 <h2>One quick setup</h2>
-                <p className="muted">Connect an AI model to get started, or download a small free one that runs on your computer.</p>
+                <p className="muted">Choose a plan and Shift connects the models, backups and web search for you. You can also download a model that runs on your computer.</p>
                 <div className="row">
-                  <button className="primary" onClick={openWizard}>Set up a model</button>
+                  <button className="primary" onClick={openWizard}>Set up Shift</button>
                   <button onClick={() => openSettings("guides")}>Read the guides</button>
                 </div>
               </div>
             ) : (
-              <div className="suggest">
-                {SUGGESTIONS.map((s) => <button key={s} onClick={() => setText(s)}>{s}</button>)}
-              </div>
+              <>
+                <div className="cap-grid">
+                  {CAPABILITIES.map((c) => (
+                    <button key={c.title} className="cap" onClick={() => ask(c.prompt)}>
+                      <Icon name={c.icon} /><b>{c.title}</b><span>{c.text}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="welcome-foot">
+                  {sel.model && <span className="chip">Model: {sel.model}</span>}
+                  {savedPlan && <span className="chip">{planOf(savedPlan).title} plan</span>}
+                  <button className="link" onClick={openWizard}>{savedPlan ? "Change plan" : "Set up a plan"}</button>
+                </div>
+              </>
             )}
           </div>
         ) : !task ? (
@@ -194,11 +226,22 @@ export function ConversationView({ client, conversationId, sel, onCreated, openS
                 return (
                   <div key={i} className="msg user"><div className="bubble">
                     {names.length > 0 && <div className="chips">{names.map((n) => <span key={n} className="chip">📎 {n}</span>)}</div>}
-                    {m ? b.step.text.slice(m[0].length) : b.step.text}
+                    {(m ? b.step.text.slice(m[0].length) : b.step.text).replace(CHESS_HINT_RE, "")}
                   </div></div>
                 );
               }
-              if (b.type === "assistant") return <div key={i} className="msg assistant">{b.step.text ? <Rich text={b.step.text} client={client} taskId={task.id} onAsk={ask} /> : (active ? "…" : "")}</div>;
+              if (b.type === "assistant") {
+                const shown = b.step.text && chessFallback.has(i) ? `${b.step.text}\n\n\`\`\`chess\n\`\`\`` : b.step.text;
+                return (
+                  <div key={i} className="msg assistant">
+                    <i className="avatar" aria-hidden>S</i>
+                    <div className="msg-body">
+                      {shown ? <Rich text={shown} client={client} taskId={task.id} onAsk={ask} /> : (active ? "…" : "")}
+                      {b.step.text && !(active && i === blocks.length - 1) && <div className="msg-tools"><button type="button" onClick={() => void navigator.clipboard?.writeText(b.step.text).catch(() => undefined)}>Copy</button></div>}
+                    </div>
+                  </div>
+                );
+              }
               if (b.type === "team") return <TeamCard key={i} step={b.step} />;
               if (b.type === "note") return <div key={i} className="msg note">{b.step.text}</div>;
               if (b.type !== "activity") return null;
@@ -289,6 +332,19 @@ export function ConversationView({ client, conversationId, sel, onCreated, openS
       {dragging && <div className="dropzone">Drop files to add them to your library</div>}
     </div>
   );
+}
+
+/** When someone asked to play chess and the model's answer has no board, the last reply of that turn gets one, so the board always appears. */
+function chessFallbackBlocks(blocks: Block[], active: boolean): Set<number> {
+  const out = new Set<number>();
+  let asked = false, has = false, lastReply = -1;
+  const close = (lastIndex: number) => { if (asked && !has && lastReply >= 0 && !(active && lastReply === lastIndex)) out.add(lastReply); };
+  blocks.forEach((b, i) => {
+    if (b.type === "user") { close(blocks.length - 1); asked = b.step.text.includes("[Chess:"); has = false; lastReply = -1; }
+    else if (b.type === "assistant") { if (b.step.text.includes("```chess")) has = true; if (b.step.text.trim()) lastReply = i; }
+  });
+  close(blocks.length - 1);
+  return out;
 }
 
 type Block =

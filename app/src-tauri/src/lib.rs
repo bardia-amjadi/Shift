@@ -23,6 +23,12 @@ fn core_connection(state: tauri::State<CoreState>) -> CoreConnection {
     CoreConnection { url: CORE_URL.to_string(), token: state.token.clone() }
 }
 
+/// True when the installer started Shift with `--setup`, so the window opens on the setup wizard.
+#[tauri::command]
+fn setup_mode() -> bool {
+    std::env::args().any(|a| a == "--setup")
+}
+
 fn generate_token() -> String {
     let mut buf = [0u8; 32];
     getrandom::getrandom(&mut buf).expect("operating system random source unavailable");
@@ -71,7 +77,7 @@ pub fn run() {
 
     let app = tauri::Builder::default()
         .manage(CoreState { child: Mutex::new(None), token: token.clone() })
-        .invoke_handler(tauri::generate_handler![core_connection])
+        .invoke_handler(tauri::generate_handler![core_connection, setup_mode])
         .setup(move |app| {
             if !external_core() {
                 if let Some(t) = &token {
