@@ -196,3 +196,9 @@ The assistant writes decks as a fenced `deck` block of JSON (see `AssistantPromp
 ## Backup chain (Milestone 12)
 
 `GET/PUT /v1/models/team` accept an optional `moreBackups: [{providerId, model}]` (at most 5) after `fallback`. Backups are tried in that order.
+
+## GET /v1/system
+Returns `{ramGb, cpus, os, arch, gpu, gpuMemoryGb, sharedMemory, tier}` where `tier` is `light`, `mid` or `full`. Only NVIDIA cards are detected.
+
+## Web search backend `tavily`
+`PUT /v1/research/search` accepts `backend: "tavily"`; the key is stored under `search.tavily` (write-only).

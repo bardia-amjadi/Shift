@@ -74,35 +74,36 @@ try {
   await page.getByRole("heading", { name: "Let's get Shift ready" }).waitFor();
   await shot("01-welcome-setup");
 
-  // 1b. Customize → local path: Ollama check (on a machine without Ollama this shows the install step or the command to run).
-  await page.getByRole("button", { name: /^Customize/ }).click();
-  await page.getByRole("button", { name: /Run a model on this computer/ }).click();
-  await page.getByRole("heading", { name: "Install Ollama" }).waitFor();
-  await page.getByRole("button", { name: "Back", exact: true }).waitFor();
-  await shot("01b-setup-ollama");
-  await page.getByRole("button", { name: "Back", exact: true }).click();
+  // 1b. The Offline plan: what runs on this computer, with the hardware tier.
+  await page.getByRole("button", { name: /^Offline/ }).click();
+  await page.getByRole("heading", { name: "Offline plan" }).waitFor();
+  await shot("01b-setup-plan-offline");
   await page.getByRole("button", { name: "Back", exact: true }).click();
 
-  // 1c. The Company plan: what it sets up and what it costs.
+  // 1c. The Company plan: the role table with its models and alternates.
   await page.getByRole("button", { name: /^Company/ }).click();
   await page.getByRole("heading", { name: "Company plan" }).waitFor();
   await shot("01c-setup-plan-company");
   await page.getByRole("button", { name: "Back", exact: true }).click();
 
-  // 1d. The Personal plan: first step, then the guide for its provider.
+  // 1d. Custom: choose every model per job.
+  await page.getByRole("button", { name: /^Custom/ }).click();
+  await page.getByRole("button", { name: "Choose models" }).click();
+  await page.getByRole("heading", { name: "Choose the models" }).waitFor();
+  await shot("01d-setup-custom-roles");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+
+  // 1e. Personal: first connection, with its guide and the region hint.
   await page.getByRole("button", { name: /^Personal/ }).click();
   await page.getByRole("button", { name: "Start", exact: true }).click();
-  await page.getByRole("heading", { name: "Main model" }).waitFor();
-  await shot("01d-setup-plan-personal-step");
-  await page.getByRole("button", { name: /Google Gemini/ }).click();
-  await page.getByRole("heading", { name: "Connect Google Gemini" }).waitFor();
+  await page.getByRole("heading", { name: /^Connect / }).waitFor();
   await shot("01e-setup-connect-guide");
 
   // Skip: the app opens, with the guides one click away.
   await page.getByRole("button", { name: "Skip for now" }).click();
   await page.getByText("Ready", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Read the guides" }).click();
-  await page.getByRole("button", { name: /Qwen 2.5 · 1.5B/ }).click();
   await page.getByRole("button", { name: /Anthropic \(Claude\)/ }).click();
   await shot("01f-setup-guides");
 
@@ -339,11 +340,11 @@ try {
   await page.getByText("Installed", { exact: true }).waitFor({ timeout: 20000 });
   await page.getByText("Ready. Pick it from the model list").waitFor();
   await shot("35-local-model-ready");
-  // 17. Setup wizard, local path: install Ollama (simulated by the stub) then pick a model.
+  // 17. The Offline plan: install Ollama (simulated by the stub), then the model downloads.
   await page.getByRole("button", { name: "Setup guides", exact: true }).click();
   await page.getByRole("button", { name: "Run the setup wizard" }).click();
-  await page.getByRole("button", { name: /^Customize/ }).click();
-  await page.getByRole("button", { name: /Run a model on this computer/ }).click();
+  await page.getByRole("button", { name: /^Offline/ }).click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.getByRole("button", { name: "Install Ollama", exact: true }).waitFor();
   await shot("36-setup-install-consent");
   await page.getByLabel(/I agree to install Ollama/).check();
@@ -352,32 +353,37 @@ try {
   await shot("37-setup-installing-ollama");
   await page.getByText("Ollama is installed and running.").waitFor({ timeout: 20000 });
   await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("heading", { name: "Pick a model" }).waitFor();
-  await page.getByRole("button", { name: "Read the guide" }).first().click();
-  await shot("38-setup-pick-model-guide");
+  await page.getByRole("heading", { name: "Download the models" }).waitFor();
+  await shot("38-setup-download-models");
   await page.getByRole("button", { name: "Skip for now" }).click();
 
-  // 18. The Personal plan end to end against the stub: connect three free providers, get a team and backups.
+  // 18. The Personal plan end to end against the stub.
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Setup guides", exact: true }).click();
   await page.getByRole("button", { name: "Run the setup wizard" }).click();
   await page.getByRole("button", { name: /^Personal/ }).click();
   await page.getByRole("button", { name: "Start", exact: true }).click();
-  for (const [title, name] of [["Main model", /Google Gemini/], ["Second opinion", /Groq/], ["Extra backup", /OpenRouter/]]) {
-    await page.getByRole("heading", { name: title }).waitFor();
-    await page.getByRole("button", { name }).click();
-    await page.getByLabel(/API key/).fill("test-key-not-real");
-    await page.getByRole("button", { name: "Connect", exact: true }).click();
+  for (let i = 0; i < 30; i++) {
+    if (await page.getByRole("heading", { name: "You're ready" }).isVisible()) break;
+    if (await page.getByRole("heading", { name: /^Connect / }).isVisible()) {
+      await page.getByLabel(/API key/).fill("test-key-not-real");
+      await page.getByRole("button", { name: "Connect", exact: true }).click();
+    } else if (await page.getByRole("heading", { name: "Install Ollama" }).isVisible()) {
+      await shot("39-setup-personal-offline-step");
+      await page.getByRole("button", { name: "Skip it and finish setup" }).click();
+    } else if (await page.getByRole("heading", { name: /^Web search/ }).isVisible()) {
+      await page.getByRole("button", { name: "Use Wikipedia for now" }).click();
+    } else if (await page.getByRole("heading", { name: "Download the models" }).isVisible()) {
+      await page.getByRole("button", { name: /^Continue/ }).click();
+    }
+    await page.waitForTimeout(400);
   }
-  await page.getByRole("heading", { name: "Offline backup" }).waitFor();
-  await shot("39-setup-personal-offline-step");
-  await page.getByRole("button", { name: "Skip this step" }).click();
   await page.getByRole("heading", { name: "You're ready" }).waitFor();
   await shot("40-setup-personal-summary");
   await page.getByRole("button", { name: "Start chatting" }).click();
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Model team", exact: true }).click();
-  await page.getByText("More backups").waitFor();
+  await page.getByRole("heading", { name: "Planner" }).waitFor();
   await page.getByRole("button", { name: /^Guide: / }).click();
   await shot("41-model-team-with-guide");
   await page.getByRole("button", { name: "Web search", exact: true }).click();
@@ -385,23 +391,18 @@ try {
   await shot("42-web-search-guide");
   await closeSettings();
 
-  // 19. No online model needed: a model on this computer as the chat model (for regions where Google and others are blocked).
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("button", { name: "Setup guides", exact: true }).click();
-  await page.getByRole("button", { name: "Run the setup wizard" }).click();
-  await page.getByRole("button", { name: /^Personal/ }).click();
-  await page.getByRole("button", { name: "Start", exact: true }).click();
-  await page.getByRole("heading", { name: "Main model" }).waitFor();
-  await shot("43-setup-main-model-choices");
-  await page.getByRole("button", { name: /A model on this computer/ }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("heading", { name: "Pick a model" }).waitFor();
-  await page.getByRole("button", { name: "Use this" }).first().click();
-  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Skip this step" }).click();
-  await page.getByRole("heading", { name: "You're ready" }).waitFor();
-  await shot("44-setup-local-main-summary");
-  await page.getByRole("button", { name: "Start chatting" }).click();
-
+  // 19. Chess and rich markdown in the conversation.
+  await page.getByRole("button", { name: "New chat" }).click();
+  await send("Let's play chess");
+  await page.locator(".chess .board").waitFor();
+  await page.getByRole("gridcell", { name: /^e2,/ }).or(page.getByRole("button", { name: /^e2,/ })).first().click();
+  await page.getByRole("gridcell", { name: /^e4,/ }).or(page.getByRole("button", { name: /^e4,/ })).first().click();
+  await page.waitForTimeout(1500);
+  await shot("45-chess-start");
+  await page.getByRole("button", { name: "New chat" }).click();
+  await send("Explain the database options for a desktop app.");
+  await page.locator(".callout").first().waitFor();
+  await shot("46-rich-markdown");
   }
 
   console.log("All screenshots saved to", OUT);

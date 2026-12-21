@@ -18,6 +18,8 @@ public sealed class WebSearchService(ShiftPaths paths, ISecretStore secrets, Htt
     private sealed record Config(string Backend = "none", string? SearxngUrl = null);
 
     private const string KeyName = "search.brave";
+    private const string TavilyKey = "search.tavily";
+    private static string KeyFor(string backend) => backend == "tavily" ? TavilyKey : KeyName;
     private readonly object _gate = new();
 
     private Config Load()
@@ -36,15 +38,15 @@ public sealed class WebSearchService(ShiftPaths paths, ISecretStore secrets, Htt
     public async Task<WebSearchStatus> GetStatusAsync(CancellationToken ct = default)
     {
         var c = Load();
-        var hasKey = await secrets.GetAsync(KeyName, ct) is not null;
-        var configured = c.Backend switch { "brave" => hasKey, "searxng" => !string.IsNullOrEmpty(c.SearxngUrl), "wikipedia" => true, _ => false };
+        var hasKey = await secrets.GetAsync(KeyFor(c.Backend), ct) is not null;
+        var configured = c.Backend switch { "brave" or "tavily" => hasKey, "searxng" => !string.IsNullOrEmpty(c.SearxngUrl), "wikipedia" => true, _ => false };
         return new WebSearchStatus(c.Backend, c.SearxngUrl, hasKey, configured);
     }
 
     public async Task<WebSearchStatus> SetAsync(string backend, string? searxngUrl, string? apiKey, CancellationToken ct = default)
     {
         backend = backend.Trim().ToLowerInvariant();
-        if (backend is not ("none" or "brave" or "searxng" or "wikipedia")) throw new KnowledgeException("invalid", "Backend must be none, brave, searxng or wikipedia.");
+        if (backend is not ("none" or "brave" or "tavily" or "searxng" or "wikipedia")) throw new KnowledgeException("invalid", "Backend must be none, brave, tavily, searxng or wikipedia.");
 
         string? url = null;
         if (backend == "searxng")
@@ -56,7 +58,7 @@ public sealed class WebSearchService(ShiftPaths paths, ISecretStore secrets, Htt
                 throw new KnowledgeException("invalid", "Use https:// unless the SearXNG server is on this computer or your local network.");
             url = uri.AbsoluteUri.TrimEnd('/');
         }
-        if (!string.IsNullOrWhiteSpace(apiKey)) await secrets.SetAsync(KeyName, apiKey.Trim(), ct);
+        if (!string.IsNullOrWhiteSpace(apiKey)) await secrets.SetAsync(KeyFor(backend), apiKey.Trim(), ct);
 
         lock (_gate)
             File.WriteAllText(paths.File("research.json"), JsonSerializer.Serialize(new Config(backend, url), ShiftJson.Options));
@@ -79,10 +81,11 @@ public sealed class WebSearchService(ShiftPaths paths, ISecretStore secrets, Htt
             return c.Backend switch
             {
                 "brave" => await BraveAsync(query, count, timeout.Token),
+                "tavily" => await TavilyAsync(query, count, timeout.Token),
                 "wikipedia" => await WikipediaAsync(query, count, timeout.Token),
                 "searxng" when c.SearxngUrl is not null => await SearxngAsync(c.SearxngUrl, query, count, timeout.Token),
                 _ => throw new KnowledgeException("search_unconfigured",
-                    "Web search is not set up. In Research settings choose Brave Search (API key) or a SearXNG address."),
+                    "Web search is not set up. In Research settings choose Wikipedia, Tavily or Brave Search (API key), or a SearXNG address."),
             };
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
@@ -109,6 +112,25 @@ public sealed class WebSearchService(ShiftPaths paths, ISecretStore secrets, Htt
 
         using var doc = await ParseAsync(resp, ct);
         return Collect(doc.RootElement.Get("web").Get("results").Items(), "title", "url", "description", count);
+    }
+
+    /// <summary>Tavily's search API: built for AI agents, has a free monthly allowance, and needs an API key.</summary>
+    private async Task<IReadOnlyList<WebSearchResult>> TavilyAsync(string query, int count, CancellationToken ct)
+    {
+        var key = await secrets.GetAsync(TavilyKey, ct) ?? throw new KnowledgeException("search_unconfigured", "No Tavily API key is stored.");
+        using var req = new HttpRequestMessage(HttpMethod.Post, "https://api.tavily.com/search")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(new { query, max_results = count, search_depth = "basic" }), System.Text.Encoding.UTF8, "application/json"),
+        };
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        using var resp = await http.SendAsync(req, ct);
+        if (resp.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+            throw new KnowledgeException("search_failed", "Tavily rejected the API key.");
+        if (!resp.IsSuccessStatusCode) throw new KnowledgeException("search_failed", $"Tavily answered {(int)resp.StatusCode}. Its free monthly allowance may be used up.");
+
+        using var doc = await ParseAsync(resp, ct);
+        return Collect(doc.RootElement.Get("results").Items(), "title", "url", "content", count);
     }
 
     /// <summary>

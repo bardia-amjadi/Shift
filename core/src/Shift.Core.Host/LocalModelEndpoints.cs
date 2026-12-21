@@ -20,6 +20,9 @@ public static class LocalModelEndpoints
             return Results.Ok(new { status, searchConfigured = s.Configured });
         }));
 
+        // What this computer can run (memory and an NVIDIA card if there is one), so the Offline plan can recommend models that fit.
+        v1.MapGet("/system", (SystemProbe probe, CancellationToken ct) => guard(async () => Results.Ok(await probe.ProbeAsync(ct))));
+
         v1.MapPost("/local-models/pulls", (PullBody body, LocalModelService local) => guard(async () =>
             Results.Accepted(value: await local.StartPullAsync(body.Model ?? ""))));
 

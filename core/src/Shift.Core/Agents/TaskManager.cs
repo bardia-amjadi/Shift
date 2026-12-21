@@ -743,6 +743,7 @@ public sealed class TaskManager
         - ```chart: JSON {"type":"bar"|"line"|"pie"|"scatter","title":"…","xLabel":"…","yLabel":"…","series":[{"name":"…","points":[{"x":"label or number","y":number}]}]}. For pie use one series and x as the slice label. Use only numbers you actually got from a source or computed, and say where they come from.
         - ```mermaid: a Mermaid diagram (flowchart, sequence, class, state, ER, gantt).
         - ```html: a small self-contained interactive page with inline CSS and JavaScript only. It runs in a sandbox with no network, no storage and no access to the app, so do not fetch anything or use external libraries.
+        - ```chess: a playable chess board. When the user wants to play chess, reply with a short friendly line and an empty ```chess block (or JSON such as {"you":"black","level":2}, level 1 to 3). The board enforces the rules and the app plays the opponent's moves itself, so never list or invent moves. When the user sends a position (FEN) and asks about it, discuss it in words.
         - To show an image or screenshot that exists in your workspace folder, write ![description](relative/path.png). Never invent a path; only show files you created or saw.
         """;
 

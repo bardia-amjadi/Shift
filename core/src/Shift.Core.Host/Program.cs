@@ -71,6 +71,7 @@ builder.Services.AddSingleton(sp => new Shift.Core.Dev.ProcessHost(sp.GetRequire
 builder.Services.AddSingleton<Shift.Core.Dev.ProjectChecker>();
 builder.Services.AddSingleton(sp => new Shift.Core.Dev.GitHubService(sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<Shift.Core.Secrets.ISecretStore>()));
 builder.Services.AddSingleton<TaskManager>();
+builder.Services.AddSingleton(new SystemProbe(new SystemProbeRunner()));
 
 builder.Services.ConfigureHttpJsonOptions(o =>
     o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
